@@ -1,0 +1,19 @@
+1 ICON "outpost.ico"
+1 24 "outpost.manifest"
+1 VERSIONINFO
+FILEVERSION 1,5,1,0
+PRODUCTVERSION 1,5,1,0
+FILEOS 0x40004
+FILETYPE 1
+{
+  BLOCK "StringFileInfo" { BLOCK "040904B0" {
+    VALUE "CompanyName", "Outpost contributors"
+    VALUE "FileDescription", "Outpost"
+    VALUE "FileVersion", "1.5.1"
+    VALUE "InternalName", "Outpost"
+    VALUE "OriginalFilename", "Outpost.exe"
+    VALUE "ProductName", "Outpost"
+    VALUE "ProductVersion", "1.5.1"
+  } }
+  BLOCK "VarFileInfo" { VALUE "Translation", 0x409, 1200 }
+}

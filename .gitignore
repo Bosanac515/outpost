@@ -1,0 +1,8 @@
+# The app is attached to each release instead
+*.exe
+*.test
+*.out
+# Reports and keys never belong here
+*.pdf
+*.dat
+.env

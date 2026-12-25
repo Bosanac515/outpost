@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:">
+<title>Security check for {{.Site.Client}}</title>
+<style>
+@font-face{font-family:"Host Grotesk";src:url({{.Sans}}) format("woff2");font-weight:300 800}
+@font-face{font-family:"Martian Mono";src:url({{.Mono}}) format("woff2");font-weight:100 800}
+@media screen{html{background:#dfe8e8}body{max-width:8.5in;margin:0 auto!important;padding-bottom:.6in;background:#fff}}
+@page{size:Letter;margin:.7in 0 .8in;@bottom-left{content:"{{.Brand}}";padding-left:.75in;font:600 9pt "Host Grotesk",sans-serif;color:#3d5a60}@bottom-right{content:"Page " counter(page) " of " counter(pages);padding-right:.75in;font:9pt "Host Grotesk",sans-serif;color:#3d5a60}}
+@page:first{margin-top:0}
+*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;color:#0a2229;font:11pt/1.5 "Host Grotesk","Segoe UI",sans-serif}
+h1,h2,h3,p,ul,ol{margin:0;padding:0}
+body>*:not(.cover){margin-inline:.75in}
+.cover{padding:.42in .75in .34in;background:#051017;color:#effaf8;display:grid;grid-template-columns:1fr 3.1in;align-items:center;gap:.2in}
+.cover img{width:3.05in;margin:0 -.25in}
+.cover b{font-weight:600;font-size:13pt}
+h1{margin:.28in 0 .16in;font-weight:400;font-size:29pt;line-height:1.02;letter-spacing:-.045em;text-wrap:balance}
+.cover p{color:#b9d3d3}
+h2{margin-block:.32in .09in;font-weight:500;font-size:17pt;letter-spacing:-.03em;break-after:avoid}
+h3{font-weight:650;font-size:11.5pt;line-height:1.35;break-after:avoid}
+body>.lead{margin-top:.32in}
+.lead{font-size:12.5pt;line-height:1.5}
+.lead p+p{margin-top:.12in}
+.score{display:flex;margin-top:.26in;border-block:1px solid #c3d5d6}
+.score div{flex:1;padding:.13in 0}
+.score strong{display:block;font-weight:380;font-size:28pt;line-height:1;letter-spacing:-.05em}
+ul{list-style:none}
+.plain li{display:flex;gap:.13in;padding:.038in 0;break-inside:avoid}
+.two{columns:2;column-gap:.4in}
+.m{flex:none;display:inline-block;width:.11in;height:.11in;margin-top:.065in;background:#17756c}
+.m.gap{background:#c62436;transform:rotate(45deg)}
+.m.weak{background:#f0ab1c;outline:.75pt solid #7a5200}
+.m.unknown{background:none;border:1pt dashed #48676c}
+.m.unused{background:#8a9ac4}
+.fix{padding:.16in 0;border-top:1px solid #c3d5d6;break-inside:avoid}
+.fix h3{display:flex;gap:.13in}
+.fix>*:not(h3){margin-left:.24in}
+.fix p{margin-top:.04in}
+.saw{padding:.07in .1in;background:#eef5f5;font:7.6pt/1.6 "Martian Mono",Consolas,monospace;letter-spacing:-.02em;overflow-wrap:anywhere}
+.fix ol{margin-top:.07in;padding-left:.2in}
+.where{color:#3d5a60;font-size:10pt}
+.next{break-before:page}
+table{width:100%;border-collapse:collapse;font-size:10pt}
+th,td{padding:.055in .08in .055in 0;border-top:1px solid #d5e2e3;text-align:left;vertical-align:top}
+th{font-weight:600}
+thead th{border-top:0;color:#3d5a60;font-weight:400}
+tr{break-inside:avoid}
+td .m{margin:0 .08in 0 .02in}
+.ai{display:flex;gap:.16in;align-items:flex-start;margin-top:.22in;padding:.13in .16in;border:1.5pt solid #5b4bc4;border-radius:6pt;background:#f1effc;font-size:10.5pt;break-inside:avoid}
+.ai span{flex:none;padding:.02in .09in;border-radius:4pt;background:#5b4bc4;color:#fff;font-weight:700;font-size:11pt}
+.areas{display:grid;grid-template-columns:repeat(3,1fr);gap:.1in .3in}
+.areas,.key{break-inside:avoid}
+.areas b{display:block;font-weight:600;font-size:10.5pt}
+.areas small{color:#3d5a60;font-size:9pt}
+.bar{display:flex;gap:2pt;margin:.02in 0}
+.bar i{flex:1;height:.13in}
+.bar i,.key i{background:#17756c}
+.key{margin-top:.12in;font-size:9pt;color:#3d5a60}
+.key i{display:inline-block;width:.1in;height:.1in;margin:0 .05in 0 .12in}
+.key i:first-child{margin-left:0}
+.bar .weak,.key .weak{background:#f0ab1c}
+.bar .gap,.key .gap{background:#c62436}
+.bar .unused,.key .unused{background:#8a9ac4}
+.bar .unknown,.key .unknown{background:none;border:1pt dashed #48676c}
+.plan h3{margin:.14in 0 .03in}
+.plain li em{margin-left:auto;padding-left:.2in;font-style:normal;font-size:9pt;line-height:1.75;color:#3d5a60;white-space:nowrap}
+.small{font-size:10.5pt;break-inside:avoid}
+body>table{width:calc(100% - 1.5in)}
+.small tr:first-child>*{border-top:0}
+.tag{margin-left:auto;padding:.01in .08in;border-radius:4pt;background:#dff3ef;color:#0f5a52;font-weight:600;font-size:8.5pt;white-space:nowrap}
+.note{margin-top:.1in;font-size:10pt;color:#29464c;break-after:avoid}
+</style>
+</head>
+<body>
+<section class="cover"><div><b>{{.Brand}}</b><h1>{{.Opening}}</h1><p>Security check for {{.Site.Client}}<br>{{.Site.Host}}, {{.Date}}</p></div>{{if .Fort}}<img src="{{.Fort}}" alt="">{{end}}</section>
+<section class="lead">{{range .Paragraphs}}<p>{{.}}</p>{{end}}</section>
+{{if .By}}<section class="ai"><span>AI</span><p>{{if .Edited}}<b>This summary was drafted by AI and then edited.</b> The first version came from {{.By}}.{{else}}<b>This summary was written by AI.</b> It came from {{.By}}.{{end}} It was given only the results in this report. Everything below comes from Outpost's own checks, with no AI.</p></section>{{end}}
+<section class="score"><div><strong>{{len .Holding}}</strong>{{if eq (len .Holding) 1}}check{{else}}checks{{end}} came back fine</div><div><strong>{{len .Weak}}</strong>could be stronger</div><div><strong>{{len .Gaps}}</strong>{{if eq (len .Gaps) 1}}needs{{else}}need{{end}} fixing now</div></section>
+<h2>How each area is doing</h2>
+<div class="areas">{{range .Walls}}<div><b>{{.Name}}</b><span class="bar">{{range .Results}}<i class="{{.State}}"></i>{{end}}</span><small>{{.Fine}} of {{.Used}} fine</small></div>{{end}}</div>
+<p class="key"><i class="holding"></i>fine <i class="weak"></i>could be stronger <i class="gap"></i>fix now <i class="unused"></i>not needed here <i class="unknown"></i>couldn't check</p>
+{{if or .Gaps .Weak}}<section class="plan"><h2>Your plan</h2>
+{{if .Gaps}}<h3>1. Do these first</h3><ul class="plain">{{range .Gaps}}{{template "todo" .}}{{end}}</ul>{{end}}
+{{if .Quick}}<h3>{{if .Gaps}}2{{else}}1{{end}}. Quick wins</h3><p class="note">Each of these is usually one setting or a small edit.</p><ul class="plain">{{range .Quick}}{{template "todo" .}}{{end}}</ul>{{end}}
+{{if .Later}}<h3>{{if and .Gaps .Quick}}3{{else if or .Gaps .Quick}}2{{else}}1{{end}}. Plan for later</h3><ul class="plain">{{range .Later}}{{template "todo" .}}{{end}}</ul>{{end}}</section>{{end}}
+{{if .Changes}}<h2>What changed since the last check</h2><ul class="plain">{{range .Changes}}<li><span class="m {{if eq .Kind "fixed"}}holding{{else}}{{.Kind}}{{end}}"></span><span>{{if eq .Kind "fixed"}}Fixed: {{end}}{{.Text}}</span></li>{{end}}</ul>{{end}}
+{{if gt (len .History) 1}}<h2>Progress</h2><table class="small"><thead><tr><th scope="col">Checked</th><th scope="col">Fine</th><th scope="col">Could be stronger</th><th scope="col">Fix now</th></tr></thead><tbody>{{range .History}}<tr><td>{{.Date}}</td><td>{{.Fine}}</td><td>{{.Weak}}</td><td>{{.Gaps}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Dates}}<h2>Dates to know</h2><table class="small"><tbody>{{range .Dates}}<tr><th scope="row">{{.What}}</th><td>{{.When}}</td><td>{{.Left}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Services}}<h2>Other companies' code on your site</h2><p class="note">These companies can see that someone visited, and their code runs on your pages. Remove any you don't use.</p><table class="small"><tbody>{{range .Services}}<tr><th scope="row">{{.Name}}</th><td>{{.For}}</td></tr>{{end}}</tbody></table>{{end}}
+{{if .Holding}}<h2>Already working well</h2><ul class="plain two">{{range .Holding}}<li><span class="m"></span><span>{{template "good" .}}</span></li>{{end}}</ul>{{end}}
+{{if .Unknown}}<h2>What couldn't be checked</h2><ul class="plain">{{range .Unknown}}<li><span class="m unknown"></span><span><b>{{.Name}}.</b> {{.Why}}</span></li>{{end}}</ul>{{end}}
+{{if or .Gaps .Weak}}<section class="next"><h2>How to fix each one</h2><p class="note">This part is for whoever looks after the website.</p>
+{{range .Gaps}}{{template "fix" .}}{{end}}{{range .Quick}}{{template "fix" .}}{{end}}{{range .Later}}{{template "fix" .}}{{end}}</section>{{end}}
+<section class="next"><h2>Every check</h2>
+<table><thead><tr><th scope="col" style="width:18%">Area</th><th scope="col" style="width:25%">Check</th><th scope="col">Result</th></tr></thead><tbody>
+{{range .Walls}}{{$w := .Name}}{{range $i, $r := .Results}}<tr><td>{{if eq $i 0}}{{$w}}{{end}}</td><th scope="row">{{$r.Name}}</th><td><span class="m {{$r.State}}"></span>{{$r.Title}}</td></tr>{{end}}{{end}}
+</tbody></table>
+<h2>How this was done</h2>
+<p class="note">{{.ApprovalNote}} The approval runs until {{.Site.Until}}. Outpost sent {{.Requests}} ordinary web requests and looked up public records. It didn't sign in, send any forms, change anything, or try out what it found.</p>
+<p class="note">This is an outside check, not a full penetration test. It can miss problems, and software flaws are matched by version number, so confirm those with your host before acting.</p>
+</section>
+</body>
+</html>
+{{define "todo"}}<li><span class="m {{.State}}"></span><span>{{.Plain}}</span><em>{{.Where}}</em></li>{{end}}
+{{define "fix"}}<div class="fix"><h3><span class="m {{.State}}"></span>{{.Title}}{{if quick .ID}}<span class="tag">Quick fix</span>{{end}}</h3><p>{{.Why}}</p>{{if .Proof}}<p class="saw">{{.Proof}}</p>{{end}}<ol>{{range .Fix}}<li>{{.}}</li>{{end}}</ol><p class="where">Where: {{.Where}}</p></div>{{end}}
+{{define "good"}}{{good .ID}}{{end}}

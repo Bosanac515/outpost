@@ -1,0 +1,741 @@
+{
+ "host": "broken-site.com",
+ "started": "2026-12-24T04:46:32.208839904Z",
+ "finished": "2026-12-24T04:46:32.265292462Z",
+ "requests": 66,
+ "results": [
+  {
+   "id": "cert",
+   "wall": "Encryption",
+   "name": "Certificate",
+   "state": "gap",
+   "title": "The certificate ends in 4 days",
+   "why": "It should have renewed by now. When it ends, browsers will block the site.",
+   "proof": "Ends December 29, 2026. Issued by Lab CA.",
+   "where": "Hosting",
+   "fix": [
+    "Find out why it didn't renew by itself. A changed DNS record is the usual cause.",
+    "Renew it in your hosting or Cloudflare settings, then check again."
+   ],
+   "plain": "Your site's security certificate is about to run out.",
+   "rank": 3
+  },
+  {
+   "id": "tls",
+   "wall": "Encryption",
+   "name": "TLS versions",
+   "state": "weak",
+   "title": "Outdated encryption is still accepted",
+   "why": "Old versions have known flaws. Real visitors don't need them, and card-payment rules forbid them.",
+   "proof": "Accepts TLS 1.0, TLS 1.1, RC4 or 3DES ciphers.",
+   "where": "Web server",
+   "fix": [
+    "Set the lowest allowed version to TLS 1.2 on the web server and turn off RC4 and 3DES."
+   ],
+   "plain": "Your site still accepts outdated encryption.",
+   "rank": 12
+  },
+  {
+   "id": "https",
+   "wall": "Encryption",
+   "name": "HTTPS redirect",
+   "state": "gap",
+   "title": "The site also opens without encryption",
+   "why": "On shared Wi-Fi, someone could read or change the page, including where a form or donation button points.",
+   "proof": "http://broken-site.com/ answers 200 with a page and no redirect.",
+   "where": "Hosting",
+   "fix": [
+    "Redirect every http:// request to https:// in the hosting settings."
+   ],
+   "plain": "Your site can be opened without a secure connection.",
+   "rank": 6
+  },
+  {
+   "id": "loops",
+   "wall": "Encryption",
+   "name": "Redirect path",
+   "state": "holding",
+   "title": "Visitors reach the site without a detour",
+   "why": "",
+   "proof": "https://broken-site.com/",
+   "rank": 14
+  },
+  {
+   "id": "mixed",
+   "wall": "Encryption",
+   "name": "Mixed content",
+   "state": "gap",
+   "title": "A secure page relies on something insecure",
+   "why": "A script, frame or form that isn't encrypted can be swapped in transit, and it controls the whole page.",
+   "proof": "/ loads http://broken-site.com/pay",
+   "where": "Website code",
+   "fix": [
+    "Change each http:// address to https://.",
+    "If that file has no secure version, host a copy yourself."
+   ],
+   "plain": "Part of your secure site loads over an insecure connection.",
+   "rank": 13
+  },
+  {
+   "id": "expiry",
+   "wall": "Domain",
+   "name": "Domain expiry",
+   "state": "gap",
+   "title": "The domain runs out in 8 days",
+   "why": "If it lapses, the website and all email stop, and anyone can buy the name.",
+   "proof": "broken-site.com is registered until January 2, 2027.",
+   "where": "Registrar",
+   "fix": [
+    "Renew broken-site.com with its registrar.",
+    "Turn on auto-renew and check that the card on file still works."
+   ],
+   "plain": "Your domain name is about to run out.",
+   "rank": 4
+  },
+  {
+   "id": "dns",
+   "wall": "Domain",
+   "name": "DNS records",
+   "state": "weak",
+   "title": "DNS is looser than it needs to be",
+   "why": "Tighter records make it harder for someone to get a certificate or a working address in this domain's name.",
+   "proof": "Found no CAA record, so any certificate company may issue for broken-site.com; only one name server.",
+   "where": "DNS host",
+   "fix": [
+    "Add a CAA record naming only the certificate companies you use. In Cloudflare, universal certificates add theirs for you once one exists.",
+    "Add a second name server so one failure can't take the site down."
+   ],
+   "plain": "Your domain's address records could be tighter.",
+   "rank": 26
+  },
+  {
+   "id": "dnssec",
+   "wall": "Domain",
+   "name": "DNSSEC",
+   "state": "weak",
+   "title": "DNS answers aren't signed",
+   "why": "Without DNSSEC, a tampered DNS answer can quietly send visitors to the wrong server.",
+   "proof": "The registry has no DS record for broken-site.com.",
+   "where": "DNS host",
+   "fix": [
+    "Turn on DNSSEC with your DNS host.",
+    "Copy the DS record it shows you to the domain's registrar."
+   ],
+   "plain": "Someone could tamper with the directions that lead visitors to your site.",
+   "rank": 21
+  },
+  {
+   "id": "subdomains",
+   "wall": "Domain",
+   "name": "Old subdomains",
+   "state": "gap",
+   "title": "An old subdomain may be open to a stranger",
+   "why": "Unless that service has verified who owns this domain, someone else could publish a page there under its name, with a valid certificate.",
+   "proof": "shop2.broken-site.com points to gone-shop.azurewebsites.net, which no longer exists; old.broken-site.com points to GitHub Pages, but no site there uses that name.",
+   "where": "DNS host",
+   "fix": [
+    "In your DNS settings, delete the record for each name listed.",
+    "If the name is on GitHub Pages, also verify the domain in GitHub under Settings, then Pages, so no other account can use it."
+   ],
+   "plain": "A stranger may be able to put their own page on one of your old web addresses.",
+   "rank": 5
+  },
+  {
+   "id": "contact",
+   "wall": "Domain",
+   "name": "Security contact",
+   "state": "weak",
+   "title": "There's no security contact",
+   "why": "Someone who finds a problem has no clear way to tell you before they tell others.",
+   "proof": "/.well-known/security.txt answers 404.",
+   "where": "Website code",
+   "fix": [
+    "Publish a text file at /.well-known/security.txt with a Contact line and an Expires date.",
+    "Example: Contact: mailto:security@broken-site.com"
+   ],
+   "plain": "There's no clear way for someone to report a security problem.",
+   "rank": 32
+  },
+  {
+   "id": "spf",
+   "wall": "Email",
+   "name": "SPF",
+   "state": "gap",
+   "title": "SPF lets anyone send as this domain",
+   "why": "The record ends in +all, which approves every server on the internet.",
+   "proof": "v=spf1 include:_spf.google.com +all",
+   "where": "DNS host",
+   "fix": [
+    "Change the ending to ~all, or -all once you're sure every sender is listed."
+   ],
+   "plain": "Anyone can send email that looks like it's from you.",
+   "rank": 7
+  },
+  {
+   "id": "dkim",
+   "wall": "Email",
+   "name": "DKIM",
+   "state": "weak",
+   "title": "An email signing key is too short",
+   "why": "Keys under 2048 bits can be worked out by a well-funded attacker, who could then sign forged email.",
+   "proof": "Short keys: google (1024-bit).",
+   "where": "Email provider",
+   "fix": [
+    "Create a new 2048-bit DKIM key with the email provider.",
+    "Publish it in DNS, switch over, then remove the old one."
+   ],
+   "plain": "The signature on your email uses a short key.",
+   "rank": 15
+  },
+  {
+   "id": "dmarc",
+   "wall": "Email",
+   "name": "DMARC",
+   "state": "gap",
+   "title": "Forged email isn't blocked or even noticed",
+   "why": "Without DMARC, a fake message from this domain can reach an inbox, and nobody is told.",
+   "proof": "No _dmarc record at broken-site.com.",
+   "where": "DNS host",
+   "fix": [
+    "Add a TXT record named _dmarc: v=DMARC1; p=none; rua=mailto:you@broken-site.com",
+    "Read two weeks of reports and fix any real sender that fails.",
+    "Raise it to p=quarantine, then p=reject."
+   ],
+   "plain": "Fake email sent in your name isn't blocked.",
+   "rank": 8
+  },
+  {
+   "id": "mtasts",
+   "wall": "Email",
+   "name": "MTA-STS",
+   "state": "weak",
+   "title": "Incoming email can skip encryption",
+   "why": "Someone between two mail servers can force messages to travel in the open.",
+   "proof": "No _mta-sts record at broken-site.com.",
+   "where": "DNS host",
+   "fix": [
+    "Publish a policy file at https://mta-sts.broken-site.com/.well-known/mta-sts.txt, starting with mode: testing.",
+    "Add the TXT record _mta-sts: v=STSv1; id=1",
+    "After two clean weeks, change the mode to enforce."
+   ],
+   "plain": "Email sent to you isn't always protected on the way.",
+   "rank": 27
+  },
+  {
+   "id": "tlsrpt",
+   "wall": "Email",
+   "name": "TLS reporting",
+   "state": "weak",
+   "title": "Nobody hears about it when email encryption fails",
+   "why": "TLS reporting sends a daily note when other mail servers can't connect securely.",
+   "proof": "No _smtp._tls record at broken-site.com.",
+   "where": "DNS host",
+   "fix": [
+    "Add the TXT record _smtp._tls: v=TLSRPTv1; rua=mailto:you@broken-site.com"
+   ],
+   "plain": "You aren't told when email to you fails to arrive securely.",
+   "rank": 33
+  },
+  {
+   "id": "headers",
+   "wall": "Browser rules",
+   "name": "Privacy headers",
+   "state": "weak",
+   "title": "2 privacy headers are missing",
+   "why": "The browser isn't told to limit what it shares with other sites, or which device features the page may use.",
+   "proof": "Missing: Referrer-Policy, Permissions-Policy.",
+   "where": "Web server",
+   "fix": [
+    "Add the header in the web server or hosting settings.",
+    "Add Referrer-Policy: strict-origin-when-cross-origin",
+    "Add Permissions-Policy: camera=(), microphone=(), geolocation=()"
+   ],
+   "plain": "Browsers aren't told to limit what they share about your visitors.",
+   "rank": 25
+  },
+  {
+   "id": "csp",
+   "wall": "Browser rules",
+   "name": "Script policy",
+   "state": "weak",
+   "title": "Nothing limits which scripts can run",
+   "why": "If someone slips code into a page, the browser runs it with full access to that page.",
+   "proof": "No Content-Security-Policy on the home page.",
+   "where": "Web server",
+   "fix": [
+    "Add the header in the web server or hosting settings.",
+    "Start with this report-only draft built from the scripts Outpost saw: Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://cdn.sketchy.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
+    "After a week with nothing broken, rename it to Content-Security-Policy."
+   ],
+   "plain": "If someone slipped bad code into your site, browsers would run it.",
+   "rank": 17
+  },
+  {
+   "id": "hsts",
+   "wall": "Browser rules",
+   "name": "HSTS",
+   "state": "weak",
+   "title": "Browsers may still try an insecure connection",
+   "why": "Without HSTS, a visitor's first request can be intercepted before the site moves them to HTTPS.",
+   "proof": "No Strict-Transport-Security header.",
+   "where": "Web server",
+   "fix": [
+    "Add Strict-Transport-Security: max-age=31536000; includeSubDomains",
+    "Before including subdomains, confirm that every one of them works over HTTPS."
+   ],
+   "plain": "A visitor's first connection could be intercepted.",
+   "rank": 18
+  },
+  {
+   "id": "nosniff",
+   "wall": "Browser rules",
+   "name": "File type safeguard",
+   "state": "weak",
+   "title": "Browsers may guess file types",
+   "why": "An uploaded file that looks harmless could be run as a script.",
+   "proof": "No X-Content-Type-Options header.",
+   "where": "Web server",
+   "fix": [
+    "Add the header in the web server or hosting settings.",
+    "Add X-Content-Type-Options: nosniff"
+   ],
+   "plain": "Browsers could be tricked into running a disguised file.",
+   "rank": 24
+  },
+  {
+   "id": "cookies",
+   "wall": "Browser rules",
+   "name": "Cookies",
+   "state": "weak",
+   "title": "1 cookie is missing protection",
+   "why": "These flags stop cookies from being read by injected code, sent over insecure links, or used by other sites.",
+   "proof": "session_id lacks Secure and HttpOnly and SameSite.",
+   "where": "Website code",
+   "fix": [
+    "Where each cookie is set, add Secure and SameSite=Lax.",
+    "Add HttpOnly to any cookie that keeps someone signed in."
+   ],
+   "plain": "Some of your site's cookies aren't fully protected.",
+   "rank": 16
+  },
+  {
+   "id": "cors",
+   "wall": "Trust",
+   "name": "Access from other sites",
+   "state": "gap",
+   "title": "Any website can read a signed-in visitor's data",
+   "why": "The site approves whichever site asks, and lets it use the visitor's sign-in.",
+   "proof": "Origin: https://outpost-check.invalid was accepted with credentials.",
+   "where": "Website code",
+   "fix": [
+    "Allow only the exact sites that need access, from a fixed list.",
+    "Never copy the visitor's Origin header into the answer."
+   ],
+   "plain": "Another website could read your visitors' private information.",
+   "rank": 9
+  },
+  {
+   "id": "framing",
+   "wall": "Trust",
+   "name": "Clickjacking",
+   "state": "weak",
+   "title": "Other sites can show this one inside a frame",
+   "why": "A fake page could lay a real button under something harmless and steal the click.",
+   "proof": "No frame-ancestors rule and no X-Frame-Options header.",
+   "where": "Web server",
+   "fix": [
+    "Add the header in the web server or hosting settings.",
+    "Add Content-Security-Policy: frame-ancestors 'self'. If a script policy already exists, add it to that one."
+   ],
+   "plain": "A fake page could trick people into clicking buttons on your site.",
+   "rank": 20
+  },
+  {
+   "id": "openredirect",
+   "wall": "Trust",
+   "name": "Open redirects",
+   "state": "gap",
+   "title": "A link here can send visitors to any site",
+   "why": "Scammers use links like this because they start with a name people trust.",
+   "proof": "/go redirects to whatever url says.",
+   "where": "Website code",
+   "fix": [
+    "Only allow redirects to paths on this site, or to a fixed list.",
+    "If the page isn't used any more, remove it."
+   ],
+   "plain": "A link on your site can be bent to send people to a scam.",
+   "rank": 11
+  },
+  {
+   "id": "hostheader",
+   "wall": "Trust",
+   "name": "Host header",
+   "state": "gap",
+   "title": "The site repeats a forged address",
+   "why": "Someone could plant their own address in cached pages or password-reset emails.",
+   "proof": "X-Forwarded-Host: outpost-check.invalid came back in links on the page.",
+   "where": "Web server",
+   "fix": [
+    "Set the site's real address in its settings and build links from that.",
+    "Have the web server ignore X-Forwarded-Host unless your own proxy sets it."
+   ],
+   "plain": "Your site can be tricked into showing someone else's address.",
+   "rank": 10
+  },
+  {
+   "id": "tokens",
+   "wall": "Trust",
+   "name": "Login tokens",
+   "state": "gap",
+   "title": "A login token isn't signed",
+   "why": "Anyone can edit an unsigned token to become another user.",
+   "proof": "Unsigned token in /. Outpost didn't save it.",
+   "where": "Website code",
+   "fix": [
+    "Sign tokens with ES256 or RS256, and reject any token whose alg is none.",
+    "Sign everyone out so old tokens stop working."
+   ],
+   "plain": "Someone could forge a sign-in to your site.",
+   "rank": 9
+  },
+  {
+   "id": "files",
+   "wall": "Exposure",
+   "name": "Private files",
+   "state": "gap",
+   "title": "Private files are open to anyone",
+   "why": "Automated scanners look for these files all day. They hold settings and passwords, the site's source history.",
+   "proof": "/.env, /.git/config can be downloaded. Outpost confirmed the type and saved nothing.",
+   "where": "Hosting",
+   "fix": [
+    "Remove the files from the published site now.",
+    "Treat every password and key inside as stolen, and replace each one.",
+    "Publish only the built site folder, so this can't happen again."
+   ],
+   "plain": "Private files from your site can be downloaded by anyone.",
+   "rank": 1
+  },
+  {
+   "id": "keys",
+   "wall": "Exposure",
+   "name": "Leaked keys",
+   "state": "gap",
+   "title": "2 secret keys are readable in the site's code",
+   "why": "Anyone who opens the page source can copy it and act as this business.",
+   "proof": "Stripe secret key in /js/app.js, line 1: sk_liv••••••••Qm; Mailgun key in /js/app.js, line 2: key-8f3••••••••2c. Outpost never stores or tests the full key.",
+   "where": "Website code",
+   "fix": [
+    "Create a new key with that service, then delete this one.",
+    "Move the step that uses it off the page, for example into a Cloudflare Worker that keeps the key as a secret.",
+    "Treat the old key as stolen. It stays in the Git history even after the line is deleted."
+   ],
+   "plain": "A password-like key for one of your services is visible to anyone.",
+   "rank": 2
+  },
+  {
+   "id": "debug",
+   "wall": "Exposure",
+   "name": "Debug pages",
+   "state": "gap",
+   "title": "Debug details are public",
+   "why": "They show file paths, settings and sometimes passwords, which gives an attacker a map.",
+   "proof": "Found PHP settings page at /phpinfo.php; detailed errors on missing pages. Outpost saved none of the contents.",
+   "where": "Hosting",
+   "fix": [
+    "Turn off debug mode on the live site.",
+    "Delete these pages, or limit them to your own address."
+   ],
+   "plain": "Technical details meant for developers are public.",
+   "rank": 9
+  },
+  {
+   "id": "admin",
+   "wall": "Exposure",
+   "name": "Admin pages",
+   "state": "weak",
+   "title": "The admin sign-in is open to the internet",
+   "why": "Bots guess passwords on pages like this all day.",
+   "proof": "Found admin sign-in at /admin/, admin sign-in at /admin/login. Outpost didn't try to sign in.",
+   "where": "Hosting",
+   "fix": [
+    "Put the page behind Cloudflare Access, or allow only your own address.",
+    "Turn on two-step sign-in for every account."
+   ],
+   "plain": "Anyone can reach your site's admin sign-in page.",
+   "rank": 19
+  },
+  {
+   "id": "maps",
+   "wall": "Exposure",
+   "name": "Source maps",
+   "state": "weak",
+   "title": "The original source code is published",
+   "why": "Source maps undo the scrambling of scripts. Comments and unused features become readable too.",
+   "proof": "Found /js/app.js.map.",
+   "where": "Website code",
+   "fix": [
+    "Turn off source maps in the production build, or keep the .map files private."
+   ],
+   "plain": "The readable version of your site's code is public.",
+   "rank": 28
+  },
+  {
+   "id": "outdated",
+   "wall": "Software",
+   "name": "Outdated software",
+   "state": "gap",
+   "title": "Some software has known flaws",
+   "why": "The details are published, so attackers search for sites still running these versions. Outpost matched version numbers only and tried nothing.",
+   "proof": "jquery 3.4.1 has 2 known flaws (CVE-2020-11023; CVE-2020-11022); nginx 1.18.0 has 2 published flaws, the worst rated 9.8 of 10 (CVE-2026-109618; CVE-2021-23017) and no longer gets updates; PHP 7.4.3 has 2 published flaws, the worst rated 9.8 of 10 (CVE-2026-109618; CVE-2021-23017) and no longer gets updates.",
+   "where": "Website code",
+   "fix": [
+    "Update jquery to 3.5.0 or later.",
+    "Update nginx to 1.18.0 or a newer supported version.",
+    "Update PHP to 8.6.1 or a newer supported version.",
+    "Hosts sometimes patch without changing the version number, so confirm with them before treating it as urgent."
+   ],
+   "plain": "Your site runs software with known security problems.",
+   "rank": 10
+  },
+  {
+   "id": "defaults",
+   "wall": "Software",
+   "name": "Unsafe defaults",
+   "state": "weak",
+   "title": "1 unsafe default is still on",
+   "why": "Settings like these ship switched on and give attackers a head start.",
+   "proof": "Found: /images/ lists every file in it.",
+   "where": "Hosting",
+   "fix": [
+    "Turn off directory listing on the web server."
+   ],
+   "plain": "Some starter settings on your site should be switched off.",
+   "rank": 15
+  },
+  {
+   "id": "firewall",
+   "wall": "Software",
+   "name": "Firewall and CDN",
+   "state": "weak",
+   "title": "Nothing shields the server",
+   "why": "Without a CDN or firewall in front, floods and scans hit the server directly.",
+   "proof": "The answers show no known CDN or firewall. Seen: Content-Length Content-Type Date Server Set-Cookie X-Powered-By",
+   "where": "Hosting",
+   "fix": [
+    "Put the site behind a service such as Cloudflare's free plan.",
+    "Then allow web traffic to the server only from that service."
+   ],
+   "plain": "Nothing protects your site from floods of traffic.",
+   "rank": 30
+  },
+  {
+   "id": "methods",
+   "wall": "Software",
+   "name": "HTTP methods",
+   "state": "weak",
+   "title": "The server offers request types a website doesn't need",
+   "why": "Types like PUT and DELETE can change files if anything else is set up wrong.",
+   "proof": "Allow: PUT, DELETE, TRACE. Outpost didn't try them.",
+   "where": "Web server",
+   "fix": [
+    "Limit the web server to GET, HEAD and POST."
+   ],
+   "plain": "Your web server accepts more kinds of requests than it needs.",
+   "rank": 29
+  },
+  {
+   "id": "thirdparty",
+   "wall": "Software",
+   "name": "Third-party scripts",
+   "state": "weak",
+   "title": "1 outside script loads without a check",
+   "why": "If that supplier is hacked, the changed script runs here straight away.",
+   "proof": "cdn.sketchy.com/widget.js.",
+   "where": "Website code",
+   "fix": [
+    "Point each script at an exact version, not latest.",
+    "Add its integrity value, which most script hosts show beside the link. Or host a copy yourself."
+   ],
+   "plain": "Your site trusts outside code without checking it.",
+   "rank": 19
+  },
+  {
+   "id": "fakecheck",
+   "wall": "Hack signs",
+   "name": "Fake verification",
+   "state": "gap",
+   "title": "The site tricks visitors into running a harmful command",
+   "why": "Hacked sites show a fake \"verify you are human\" box that copies a command and asks the visitor to paste it into Windows. Doing so installs malware.",
+   "proof": "/js/app.js runs an encoded PowerShell command, hides the PowerShell window, downloads code and runs it at once.",
+   "where": "Website code",
+   "fix": [
+    "Take the site offline or show a holding page today.",
+    "Restore it from a clean copy made before the change, then update everything it runs on.",
+    "Change every password for the site, its host and its domain, and turn on two-step sign-in.",
+    "Look for accounts, plugins and files nobody remembers adding."
+   ],
+   "plain": "Your site appears to be hacked and may be harming visitors.",
+   "rank": 1
+  },
+  {
+   "id": "injected",
+   "wall": "Hack signs",
+   "name": "Hidden code",
+   "state": "gap",
+   "title": "Some code on the site hides what it does",
+   "why": "Honest code rarely needs to hide. This pattern is typical of code that attackers add to steal details or redirect visitors.",
+   "proof": "/js/app.js runs code that was scrambled to hide it.",
+   "where": "Website code",
+   "fix": [
+    "Ask whoever built the site whether they added this code. If nobody recognizes it, treat the site as hacked.",
+    "Take the site offline or show a holding page today.",
+    "Restore it from a clean copy made before the change, then update everything it runs on.",
+    "Change every password for the site, its host and its domain, and turn on two-step sign-in.",
+    "Look for accounts, plugins and files nobody remembers adding."
+   ],
+   "plain": "Your site contains hidden code that may have been added by an attacker.",
+   "rank": 2
+  },
+  {
+   "id": "listed",
+   "wall": "Hack signs",
+   "name": "Safety list",
+   "state": "gap",
+   "title": "The site is on a list of dangerous sites",
+   "why": "Networks and browsers that use lists like this one block the site for their visitors. It usually means the site was hacked or used for phishing.",
+   "proof": "Cloudflare's malware filter blocks broken-site.com.",
+   "where": "Website code",
+   "fix": [
+    "Take the site offline or show a holding page today.",
+    "Restore it from a clean copy made before the change, then update everything it runs on.",
+    "Change every password for the site, its host and its domain, and turn on two-step sign-in.",
+    "Look for accounts, plugins and files nobody remembers adding.",
+    "Once it's clean, ask Cloudflare to review the listing at radar.cloudflare.com."
+   ],
+   "plain": "Your site is listed as dangerous, so some visitors can't open it.",
+   "rank": 1
+  },
+  {
+   "id": "company",
+   "wall": "Hack signs",
+   "name": "Dangerous neighbors",
+   "state": "gap",
+   "title": "The site loads something from a dangerous site",
+   "why": "The other site was hacked, changed hands or was never safe. Your visitors trust the links you give them.",
+   "proof": "Cloudflare's malware filter blocks cdn.sketchy.com.",
+   "where": "Website code",
+   "fix": [
+    "Remove the script, frame or form that uses it now.",
+    "Restore it from a clean copy made before the change, then update everything it runs on.",
+    "Change every password for the site, its host and its domain, and turn on two-step sign-in.",
+    "Look for accounts, plugins and files nobody remembers adding."
+   ],
+   "plain": "Your site loads content from another site that's known to be dangerous.",
+   "rank": 7
+  },
+  {
+   "id": "spam",
+   "wall": "Hack signs",
+   "name": "Planted spam",
+   "state": "gap",
+   "title": "The pages hold links that look like planted spam",
+   "why": "Attackers hide links to pharmacies, casinos and fake goods in sites they've broken into. Search engines then push the site down or label it as hacked.",
+   "proof": "a.com/buy-viagra; b.com/slot-gacor; c.com/payday-loan.",
+   "where": "Website code",
+   "fix": [
+    "Take the site offline or show a holding page today.",
+    "Restore it from a clean copy made before the change, then update everything it runs on.",
+    "Change every password for the site, its host and its domain, and turn on two-step sign-in.",
+    "Look for accounts, plugins and files nobody remembers adding."
+   ],
+   "plain": "Your site links to spam that someone else may have planted.",
+   "rank": 3
+  },
+  {
+   "id": "www",
+   "wall": "Loose ends",
+   "name": "www address",
+   "state": "weak",
+   "title": "The www address doesn't work",
+   "why": "Plenty of people still type www. If it doesn't work, they think the site is down or unsafe.",
+   "proof": "www.broken-site.com has no address in DNS.",
+   "where": "DNS host",
+   "fix": [
+    "Add a CNAME record for www that points to broken-site.com.",
+    "Send www to the main address with a permanent redirect."
+   ],
+   "plain": "People who type www in front of your address don't reach your site properly.",
+   "rank": 9
+  },
+  {
+   "id": "photos",
+   "wall": "Loose ends",
+   "name": "Photo locations",
+   "state": "weak",
+   "title": "1 photo reveals where it was taken",
+   "why": "Phones save the exact spot inside each photo, and anyone who downloads the picture can read it. On project photos, that can be a client's home.",
+   "proof": "/img/home.jpg. GPS coordinates are inside. Outpost didn't save them. Looked at 2 of 2 photos.",
+   "where": "Website code",
+   "fix": [
+    "On Windows, right-click the photo, choose Properties, then Details, then Remove Properties and Personal Information.",
+    "Upload the cleaned photos over the old ones, then clear the site's cache.",
+    "Check photos added later too, or turn off location for the camera."
+   ],
+   "plain": "Some photos on your site reveal exactly where they were taken.",
+   "rank": 8
+  },
+  {
+   "id": "deadlinks",
+   "wall": "Loose ends",
+   "name": "Dead links",
+   "state": "gap",
+   "title": "The site relies on a domain nobody owns",
+   "why": "Anyone could register it and run their own code on this site, or collect what visitors send.",
+   "proof": "widget.nobody-owns.com doesn't exist anymore, but the site still loads code or sends forms there.",
+   "where": "Website code",
+   "fix": [
+    "Remove the script, frame or form that uses it today."
+   ],
+   "plain": "Your site depends on a web address that anyone could buy.",
+   "rank": 11
+  },
+  {
+   "id": "privacy",
+   "wall": "Loose ends",
+   "name": "Privacy page",
+   "state": "weak",
+   "title": "There's no privacy page",
+   "why": "The site collects information about visitors. People expect to see what happens to it, many privacy laws ask for it, and so do Google Analytics' own terms.",
+   "proof": "Found a form that asks for personal details, but no link to a privacy page on 2 pages.",
+   "where": "Website code",
+   "fix": [
+    "Write a short page that says what the site collects, why, who receives it, and how to ask for it to be deleted.",
+    "Link to it in the footer and next to each form.",
+    "Ask a lawyer if the site handles health, payment or children's information."
+   ],
+   "plain": "Your site collects visitors' details but doesn't say what happens to them.",
+   "rank": 22
+  },
+  {
+   "id": "leftovers",
+   "wall": "Loose ends",
+   "name": "Leftover text",
+   "state": "weak",
+   "title": "2 pieces of template text never got filled in",
+   "why": "It looks unfinished to anyone who notices, and whatever it was meant to set up, such as search or visitor statistics, isn't working.",
+   "proof": "REPLACE_WITH_YOUR_VERIFICATION_CODE on /; a link to localhost:3000 on /.",
+   "where": "Website code",
+   "fix": [
+    "Search the site's code for each one.",
+    "Put in the real value, or delete the line if you don't need it."
+   ],
+   "plain": "Some unfinished template text is still in your site.",
+   "rank": 23
+  }
+ ],
+ "certEnds": "2026-12-29T04:46:32Z",
+ "domainEnds": "2027-01-02T04:46:32Z",
+ "scriptHosts": [
+  "cdn.sketchy.com"
+ ]
+}

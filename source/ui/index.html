@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Outpost</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="bar">
+<a href="#sites" id="brand" aria-label="Outpost, all sites"><svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path d="M16 2.5 26.6 7.6 29.2 19 21.9 28.2H10.1L2.8 19 5.4 7.6Z" fill="none" stroke="currentColor" stroke-width="2.6" stroke-dasharray="7.2 2.2"/><path d="M16 10.5v11M12.5 21.5h7" stroke="currentColor" stroke-width="2.6"/><circle cx="16" cy="9.8" r="2.7" fill="#7df3dc"/></svg>Outpost</a>
+<nav aria-label="Main"><a href="#sites">Sites</a><a href="#investigate">Investigate</a><a href="#settings">Settings</a></nav>
+<a id="run" hidden></a>
+<p id="next"></p>
+<div id="zoom" class="zoomer"></div>
+</header>
+<main id="main" tabindex="-1"></main>
+<div id="toast" role="status" aria-live="polite" popover="manual"></div>
+<script src="fort.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
