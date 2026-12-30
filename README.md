@@ -14,7 +14,7 @@
 
 <p align="center"><a href="#install">Install</a>&nbsp;&nbsp;&nbsp;<a href="#features">Features</a>&nbsp;&nbsp;&nbsp;<a href="#what-it-checks">What it checks</a>&nbsp;&nbsp;&nbsp;<a href="#whats-sent-and-where">Privacy</a>&nbsp;&nbsp;&nbsp;<a href="#faq">FAQ</a>&nbsp;&nbsp;&nbsp;<a href="#disclaimer">Disclaimer</a></p>
 
-<p align="center"><img src="docs/outpost.webp" alt="Outpost checking a site. A watchtower's beam moves around a fort and lights one block for each check, while the problems it finds appear on the right" width="100%"></p>
+<p align="center"><img src="docs/outpost.webp" alt="Outpost checking a site. A watchtower's beam moves around a fort and lights one block for each check, while the problems it finds appear on the right. Then one opens, with the steps to fix it" width="100%"></p>
 
 ## Why Outpost
 
