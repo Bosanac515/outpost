@@ -259,7 +259,7 @@ var trackers = []struct{ host, name string }{
 }
 
 var (
-	privacyRE  = regexp.MustCompile(`(?i)privacy[\s_-]*(?:policy|notice|statement|center|terms)|href\s*=\s*["'][^"']{0,200}privac|datenschutz|confidentialit`)
+	privacyRE  = regexp.MustCompile(`(?i)privacy[\s_-]*(?:policy|notice|statement|center|terms)|href\s*=\s*["'][^"']{0,200}privac|privatnost|privacidad|privacit[éà]|datenschutz|confidentialit`)
 	personalRE = regexp.MustCompile(`(?i)email|e-mail|phone|^tel$|name|address|message`)
 )
 

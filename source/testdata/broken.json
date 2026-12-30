@@ -1,8 +1,8 @@
 {
  "host": "broken-site.com",
- "started": "2026-12-24T04:46:32.208839904Z",
- "finished": "2026-12-24T04:46:32.265292462Z",
- "requests": 66,
+ "started": "2026-12-30T20:26:45.559720986Z",
+ "finished": "2026-12-30T20:26:45.613837129Z",
+ "requests": 67,
  "results": [
   {
    "id": "cert",
@@ -11,7 +11,7 @@
    "state": "gap",
    "title": "The certificate ends in 4 days",
    "why": "It should have renewed by now. When it ends, browsers will block the site.",
-   "proof": "Ends December 29, 2026. Issued by Lab CA.",
+   "proof": "Ends January 4, 2027. Issued by Lab CA.",
    "where": "Hosting",
    "fix": [
     "Find out why it didn't renew by itself. A changed DNS record is the usual cause.",
@@ -83,7 +83,7 @@
    "state": "gap",
    "title": "The domain runs out in 8 days",
    "why": "If it lapses, the website and all email stop, and anyone can buy the name.",
-   "proof": "broken-site.com is registered until January 2, 2027.",
+   "proof": "broken-site.com is registered until January 8, 2027.",
    "where": "Registrar",
    "fix": [
     "Renew broken-site.com with its registrar.",
@@ -150,8 +150,8 @@
    "proof": "/.well-known/security.txt answers 404.",
    "where": "Website code",
    "fix": [
-    "Publish a text file at /.well-known/security.txt with a Contact line and an Expires date.",
-    "Example: Contact: mailto:security@broken-site.com"
+    "Publish a text file at `/.well-known/security.txt` with a Contact line and an Expires date.",
+    "Example: `Contact: mailto:security@broken-site.com`, then on the next line `Expires: 2027-12-30T20:26:45Z`"
    ],
    "plain": "There's no clear way for someone to report a security problem.",
    "rank": 32
@@ -197,9 +197,9 @@
    "proof": "No _dmarc record at broken-site.com.",
    "where": "DNS host",
    "fix": [
-    "Add a TXT record named _dmarc: v=DMARC1; p=none; rua=mailto:you@broken-site.com",
+    "Add a TXT record named `_dmarc` with the content `v=DMARC1; p=none; rua=mailto:you@broken-site.com`",
     "Read two weeks of reports and fix any real sender that fails.",
-    "Raise it to p=quarantine, then p=reject."
+    "Raise it to `p=quarantine`, then `p=reject`."
    ],
    "plain": "Fake email sent in your name isn't blocked.",
    "rank": 8
@@ -214,8 +214,8 @@
    "proof": "No _mta-sts record at broken-site.com.",
    "where": "DNS host",
    "fix": [
-    "Publish a policy file at https://mta-sts.broken-site.com/.well-known/mta-sts.txt, starting with mode: testing.",
-    "Add the TXT record _mta-sts: v=STSv1; id=1",
+    "Publish a policy file at `https://mta-sts.broken-site.com/.well-known/mta-sts.txt`, starting with `mode: testing`.",
+    "Add a TXT record named `_mta-sts` with the content `v=STSv1; id=1`",
     "After two clean weeks, change the mode to enforce."
    ],
    "plain": "Email sent to you isn't always protected on the way.",
@@ -231,7 +231,7 @@
    "proof": "No _smtp._tls record at broken-site.com.",
    "where": "DNS host",
    "fix": [
-    "Add the TXT record _smtp._tls: v=TLSRPTv1; rua=mailto:you@broken-site.com"
+    "Add a TXT record named `_smtp._tls` with the content `v=TLSRPTv1; rua=mailto:you@broken-site.com`"
    ],
    "plain": "You aren't told when email to you fails to arrive securely.",
    "rank": 33
@@ -247,8 +247,8 @@
    "where": "Web server",
    "fix": [
     "Add the header in the web server or hosting settings.",
-    "Add Referrer-Policy: strict-origin-when-cross-origin",
-    "Add Permissions-Policy: camera=(), microphone=(), geolocation=()"
+    "Add `Referrer-Policy: strict-origin-when-cross-origin`",
+    "Add `Permissions-Policy: camera=(), microphone=(), geolocation=()`"
    ],
    "plain": "Browsers aren't told to limit what they share about your visitors.",
    "rank": 25
@@ -264,8 +264,9 @@
    "where": "Web server",
    "fix": [
     "Add the header in the web server or hosting settings.",
-    "Start with this report-only draft built from the scripts Outpost saw: Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' https://cdn.sketchy.com; object-src 'none'; base-uri 'self'; frame-ancestors 'self'",
-    "After a week with nothing broken, rename it to Content-Security-Policy."
+    "Start with this report-only draft, which allows everything Outpost saw on 2 pages: `Content-Security-Policy-Report-Only: default-src 'self'; script-src 'self' 'sha256-+rKhFmqHRERGxd5rHd1vzVXl1dIPXOd+BbphjdriQZ0=' https://not-real.com; style-src 'self' 'unsafe-inline'; frame-src 'self' https://widget.nobody-owns.com; form-action 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'` Take out any address you don't recognize.",
+    "For a week, use every page, menu, form and map with the browser's console open. Press F12, then Console. Each red line about Content Security Policy names something the draft would block, so add its address to the draft.",
+    "When the console stays quiet, rename the header to `Content-Security-Policy`."
    ],
    "plain": "If someone slipped bad code into your site, browsers would run it.",
    "rank": 17
@@ -280,7 +281,7 @@
    "proof": "No Strict-Transport-Security header.",
    "where": "Web server",
    "fix": [
-    "Add Strict-Transport-Security: max-age=31536000; includeSubDomains",
+    "Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`",
     "Before including subdomains, confirm that every one of them works over HTTPS."
    ],
    "plain": "A visitor's first connection could be intercepted.",
@@ -297,7 +298,7 @@
    "where": "Web server",
    "fix": [
     "Add the header in the web server or hosting settings.",
-    "Add X-Content-Type-Options: nosniff"
+    "Add `X-Content-Type-Options: nosniff`"
    ],
    "plain": "Browsers could be tricked into running a disguised file.",
    "rank": 24
@@ -345,7 +346,7 @@
    "where": "Web server",
    "fix": [
     "Add the header in the web server or hosting settings.",
-    "Add Content-Security-Policy: frame-ancestors 'self'. If a script policy already exists, add it to that one."
+    "Add `Content-Security-Policy: frame-ancestors 'self'`. If a script policy already exists, add it to that one."
    ],
    "plain": "A fake page could trick people into clicking buttons on your site.",
    "rank": 20
@@ -733,8 +734,8 @@
    "rank": 23
   }
  ],
- "certEnds": "2026-12-29T04:46:32Z",
- "domainEnds": "2027-01-02T04:46:32Z",
+ "certEnds": "2027-01-04T20:26:45Z",
+ "domainEnds": "2027-01-08T20:26:45Z",
  "scriptHosts": [
   "cdn.sketchy.com"
  ]

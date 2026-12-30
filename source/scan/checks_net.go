@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net/url"
@@ -345,7 +346,7 @@ func (s *scanner) dnssec() Result {
 	return holding("Signed and confirmed by the lookup service.")
 }
 
-var commonNames = strings.Fields("www old new dev test staging stage beta demo blog shop store mail webmail m mobile app portal admin login donate members events forms api cdn status help support docs preview inventory order orders book booking bookings schedule calendar pay payments billing invoice invoices client clients customer customers account accounts auth sso vpn remote files media img images assets static web home links testing qa uat sandbox backup archive legacy v1 v2 git jenkins wiki intranet ftp cpanel autodiscover example sample lab learn training courses careers jobs news photos gallery menu survey crm dashboard data db reports share team community forum landing site website")
+var commonNames = strings.Fields("www old new dev test staging stage beta demo blog shop store mail webmail m mobile app portal admin login donate donation donations give member members events forms api cdn status help support docs preview inventory order orders book booking bookings schedule calendar pay payments billing invoice invoices client clients customer customers account accounts auth sso vpn remote files media img images assets static web home links testing qa uat sandbox backup archive legacy v1 v2 git jenkins wiki intranet ftp cpanel autodiscover example sample lab learn training courses careers jobs news photos gallery menu survey crm dashboard data db reports share team community forum landing site website")
 
 // claimable lists services where an abandoned name can be taken by a stranger,
 // with the words their servers show when nobody has claimed it.
@@ -436,7 +437,13 @@ func (s *scanner) subdomains() Result {
 		if err != nil {
 			r, err = s.web.do("GET", "http://"+n+"/", nil, 64<<10)
 		}
-		if err != nil || r.Status < 400 {
+		if err != nil {
+			continue
+		}
+		if r.Status < 400 {
+			if to := r.location(); to == nil || strings.TrimPrefix(to.Hostname(), "www.") != s.host { // one that only leads back here is covered already
+				s.rep.Live = append(s.rep.Live, n)
+			}
 			continue
 		}
 		for _, c := range claimable {
@@ -458,6 +465,10 @@ func (s *scanner) subdomains() Result {
 		return Result{State: Weak, Title: plural(len(dangling), "subdomain points", "subdomains point") + " at something that's gone", Why: "Leftover records are how forgotten addresses get taken over later.", Proof: some(dangling, 3) + ".", Where: s.place("dns"), Fix: fix[:1], Plain: "Some old web addresses should be cleaned up."}
 	}
 	found := fmt.Sprintf("Looked up %d names and opened %d that have an address. None of those can be claimed.", len(names), tried)
+	slices.Sort(s.rep.Live)
+	if len(s.rep.Live) > 0 {
+		found += " " + plural(len(s.rep.Live), "has", "have") + " a page of " + map[bool]string{true: "its", false: "their"}[len(s.rep.Live) == 1] + " own, which this check doesn't cover: " + some(s.rep.Live, 5) + "."
+	}
 	switch {
 	case tried < len(ask):
 		return unknown(fmt.Sprintf("%s There wasn't time to open %d more.", found, len(ask)-tried))
@@ -480,39 +491,47 @@ func (s *scanner) loggedNames() (names []string, hidden, ok bool) {
 			names = append(names, n)
 		}
 	}
-	after := ""
-	for range 3 {
-		var certs []struct {
-			ID       string   `json:"id"`
-			DNSNames []string `json:"dns_names"`
+	for try := range 2 { // these logs are often busy, so they get a second chance
+		if try > 0 {
+			if ok || s.web.ctx.Err() != nil {
+				break
+			}
+			time.Sleep(6 * s.web.interval)
 		}
-		q := url.Values{"domain": {s.host}, "include_subdomains": {"true"}, "expand": {"dns_names"}}
-		if after != "" {
-			q.Set("after", after)
-		}
-		if err := s.look.getJSON("https://api.certspotter.com/v1/issuances?"+q.Encode(), 8<<20, &certs); err != nil {
-			break
-		}
-		ok = true
-		if len(certs) == 0 {
-			break
-		}
-		for _, c := range certs {
-			after = c.ID
-			for _, n := range c.DNSNames {
-				add(n)
+		after := ""
+		for range 3 {
+			var certs []struct {
+				ID       string   `json:"id"`
+				DNSNames []string `json:"dns_names"`
+			}
+			q := url.Values{"domain": {s.host}, "include_subdomains": {"true"}, "expand": {"dns_names"}}
+			if after != "" {
+				q.Set("after", after)
+			}
+			if err := s.look.getJSON("https://api.certspotter.com/v1/issuances?"+q.Encode(), 8<<20, &certs); err != nil {
+				break
+			}
+			ok = true
+			if len(certs) == 0 {
+				break
+			}
+			for _, c := range certs {
+				after = c.ID
+				for _, n := range c.DNSNames {
+					add(n)
+				}
 			}
 		}
-	}
-	if !ok {
-		var rows []struct {
-			Names string `json:"name_value"`
-		}
-		if err := s.look.getJSON("https://crt.sh/?"+url.Values{"q": {"%." + s.host}, "output": {"json"}, "exclude": {"expired"}}.Encode(), 16<<20, &rows); err == nil {
-			ok = true
-			for _, r := range rows {
-				for _, n := range strings.Split(r.Names, "\n") {
-					add(n)
+		if !ok {
+			var rows []struct {
+				Names string `json:"name_value"`
+			}
+			if err := s.look.getJSON("https://crt.sh/?"+url.Values{"q": {"%." + s.host}, "output": {"json"}, "exclude": {"expired"}}.Encode(), 16<<20, &rows); err == nil {
+				ok = true
+				for _, r := range rows {
+					for _, n := range strings.Split(r.Names, "\n") {
+						add(n)
+					}
 				}
 			}
 		}
@@ -523,7 +542,10 @@ func (s *scanner) loggedNames() (names []string, hidden, ok bool) {
 var expiresRE = regexp.MustCompile(`(?im)^expires:\s*(\S+)`)
 
 func (s *scanner) contact() Result {
-	fix := []string{"Publish a text file at /.well-known/security.txt with a Contact line and an Expires date.", "Example: Contact: mailto:security@" + s.host}
+	fix := []string{"Publish a text file at `/.well-known/security.txt` with a Contact line and an Expires date.", "Example: `Contact: mailto:security@" + s.host + "`, then on the next line `Expires: " + time.Now().AddDate(1, 0, 0).UTC().Format("2006-01-02T15:04:05Z") + "`"}
+	if s.platform.github {
+		fix = append(fix, "GitHub Pages skips folders that start with a dot, so also add an empty file named `.nojekyll` next to the home page.")
+	}
 	if s.blocked != "" {
 		return unknown(s.blocked)
 	}
@@ -580,9 +602,13 @@ func (s *scanner) spf() Result {
 	switch {
 	case len(spf) == 0 && mail:
 		return Result{State: Gap, Title: "Nothing says who may send this domain's email", Why: "Without SPF, other mail servers can't tell a real message from a forged one, and real mail lands in spam more often.", Proof: "No v=spf1 record at " + s.zone + ".", Where: where,
-			Fix: []string{"List every service that sends email for this domain, such as Google Workspace or a newsletter tool.", "Add one TXT record that includes them and ends in ~all. For Google Workspace alone: v=spf1 include:_spf.google.com ~all"}, Plain: "Nothing tells email services which messages are really from you."}
+			Fix: []string{"List every service that sends email for this domain, such as Google Workspace or a newsletter tool.", "Add one TXT record that includes them and ends in ~all. For Google Workspace alone: `v=spf1 include:_spf.google.com ~all`"}, Plain: "Nothing tells email services which messages are really from you."}
 	case len(spf) == 0:
-		return Result{State: Weak, Title: "A domain without email can still be forged", Why: "It doesn't receive email, but nothing tells other servers to reject messages that claim to come from it.", Proof: "No v=spf1 record at " + s.zone + ".", Where: where, Fix: []string{"Add the TXT record: v=spf1 -all"}, Plain: "Someone could send fake email using your domain."}
+		fix := []string{"Add the TXT record `v=spf1 -all`"}
+		if s.published() != "" {
+			fix = []string{"The site shows an email address at this domain, so set up its email first. Your email provider gives you the SPF record to add.", "If the domain won't send any email, add the TXT record `v=spf1 -all` instead."}
+		}
+		return Result{State: Weak, Title: "A domain without email can still be forged", Why: "It doesn't receive email, but nothing tells other servers to reject messages that claim to come from it.", Proof: "No v=spf1 record at " + s.zone + ".", Where: where, Fix: fix, Plain: "Someone could send fake email using your domain."}
 	case len(spf) > 1:
 		return Result{State: Gap, Title: "There are " + strconv.Itoa(len(spf)) + " SPF records", Why: "Only one is allowed. With more, mail servers ignore all of them.", Proof: plural(len(spf), "record", "records") + " start with v=spf1.", Where: where, Fix: []string{"Combine them into a single record, then delete the others."}, Plain: "Your email protection is switched off by a duplicate setting."}
 	}
@@ -633,6 +659,42 @@ func (s *scanner) spfLookups(rec string, seen map[string]bool, depth int) (n int
 
 var selectors = strings.Fields("google selector1 selector2 default dkim mail k1 k2 k3 s1 s2 smtp sig1 resend mandrill pm zoho zmail protonmail protonmail2 protonmail3 cf2024-1 mxvault everlytickey1 hs1 hs2 fm1 fm2 fm3 mte1 brevo1 brevo2 sib krs ctct1 ctct2 email")
 
+// mailboxes lists who runs a domain's mailboxes, by the mail server or SPF entry that gives them
+// away, with the names of their signing keys.
+var mailboxes = []struct{ name, mx, spf, keys string }{
+	{"Google", "google.com", "_spf.google.com", "google"},
+	{"Google", "googlemail.com", "_spf.google.com", "google"},
+	{"Microsoft 365", "outlook.com", "spf.protection.outlook.com", "selector1 selector2"},
+	{"Microsoft 365", "mx.microsoft", "spf.protection.outlook.com", "selector1 selector2"},
+	{"Zoho", "zoho.com", "zoho.com", "zoho zmail"},
+	{"Proton", "protonmail.ch", "_spf.protonmail.ch", "protonmail protonmail2 protonmail3"},
+	{"Fastmail", "messagingengine.com", "spf.messagingengine.com", "fm1 fm2 fm3"},
+	{"iCloud", "icloud.com", "icloud.com", "sig1"},
+}
+
+const (
+	forwardKey = "cf2024-1"                     // Cloudflare Email Routing signs what it forwards, never what you send
+	plainKeys  = "default dkim mail email smtp" // names that any provider may use
+)
+
+// sender names whoever runs this domain's mailboxes, and the signing keys they use.
+func (s *scanner) sender() (name, keys string) {
+	r, _ := s.look.dns(s.zone, typeMX)
+	recs, _ := s.look.txt(s.zone)
+	spf := strings.ToLower(strings.Join(startsWith(recs, "v=spf1"), " "))
+	for _, m := range mailboxes {
+		if slices.ContainsFunc(r.values(typeMX), func(v string) bool { return strings.HasSuffix(strings.TrimSuffix(strings.ToLower(v), "."), "."+m.mx) }) {
+			return m.name, m.keys
+		}
+	}
+	for _, m := range mailboxes { // mail that's only forwarded is sent from somewhere else
+		if strings.Contains(spf+" ", "include:"+m.spf+" ") {
+			return m.name, m.keys
+		}
+	}
+	return "", ""
+}
+
 func (s *scanner) dkim() Result {
 	mail, err := s.mail()
 	if err != nil {
@@ -644,6 +706,7 @@ func (s *scanner) dkim() Result {
 	}
 	s.look.many(names, typeTXT)
 	var good, short []string
+	forwards := false
 	for i, n := range names {
 		recs, err := s.look.txt(n)
 		if err != nil {
@@ -651,7 +714,9 @@ func (s *scanner) dkim() Result {
 		}
 		for _, r := range recs {
 			bits := dkimBits(r)
-			if bits > 0 && bits < 2048 {
+			if selectors[i] == forwardKey {
+				forwards = forwards || bits != 0
+			} else if bits > 0 && bits < 2048 {
 				short = append(short, fmt.Sprintf("%s (%d-bit)", selectors[i], bits))
 			} else if bits != 0 {
 				good = append(good, selectors[i])
@@ -662,12 +727,47 @@ func (s *scanner) dkim() Result {
 	case len(short) > 0:
 		return Result{State: Weak, Title: "An email signing key is too short", Why: "Keys under 2048 bits can be worked out by a well-funded attacker, who could then sign forged email.", Proof: "Short keys: " + strings.Join(short, ", ") + ".", Where: "Email provider", Fix: []string{"Create a new 2048-bit DKIM key with the email provider.", "Publish it in DNS, switch over, then remove the old one."}, Plain: "The signature on your email uses a short key."}
 	case len(good) > 0:
+		who, keys := s.sender()
+		if who != "" && !slices.ContainsFunc(good, func(k string) bool { return slices.Contains(strings.Fields(keys+" "+plainKeys), k) }) {
+			return unknown("The signing keys found (" + strings.Join(good, ", ") + ") belong to other services, not to " + who + ", which sends this domain's everyday email. " + lookInside)
+		}
 		return holding("Signing keys found: " + strings.Join(good, ", ") + ".")
+	case forwards:
+		return unknown("The only signing key found belongs to Cloudflare, which signs the mail it forwards to you. It says nothing about the mail you send. " + lookInside)
 	case !mail:
 		return unused("This domain doesn't receive email, so it likely doesn't send any either.")
 	}
-	return unknown("DKIM keys can only be found by guessing their names, and none of the common ones matched. Open a sent email, choose Show original, and look for DKIM: PASS.")
+	return unknown("DKIM keys can only be found by guessing their names, and none of the common ones matched. " + lookInside)
 }
+
+const lookInside = "To be sure, send an email to a Gmail address, open it there, choose Show original, and look for DKIM: PASS."
+
+var hiddenMailRE = regexp.MustCompile(`(?:data-cfemail=["']|/cdn-cgi/l/email-protection#)([0-9a-f]{6,300})`)
+
+// published returns an email address at this domain that the pages show, if there is one.
+// Cloudflare hides addresses from robots by scrambling them, so those are put back first.
+func (s *scanner) published() string {
+	at := regexp.MustCompile(`(?i)[a-z0-9][a-z0-9._%+-]{0,63}@` + regexp.QuoteMeta(s.zone) + `\b`)
+	for _, src := range s.sources() {
+		text := placeholderRE.ReplaceAllString(src.text, "")
+		for _, m := range hiddenMailRE.FindAllStringSubmatch(text, 50) {
+			if b, err := hex.DecodeString(m[1]); err == nil {
+				for i := range b[1:] {
+					b[i+1] ^= b[0]
+				}
+				text += " " + string(b[1:])
+			}
+		}
+		for _, a := range at.FindAllString(text, 50) {
+			if name, _, _ := strings.Cut(strings.ToLower(a), "@"); !slices.Contains(strings.Fields("you your name yourname user username example email someone"), name) {
+				return strings.ToLower(a)
+			}
+		}
+	}
+	return ""
+}
+
+var placeholderRE = regexp.MustCompile(`(?i)placeholder\s*=\s*(?:"[^"]*"|'[^']*')`)
 
 // dkimBits returns the RSA key length, -1 for a modern Ed25519 key, or 0 if the record holds no usable key.
 func dkimBits(rec string) int {
@@ -706,7 +806,7 @@ func (s *scanner) dmarc() Result {
 	where, found := s.place("dns"), startsWith(recs, "v=dmarc1")
 	if len(found) == 0 {
 		return Result{State: Gap, Title: "Forged email isn't blocked or even noticed", Why: "Without DMARC, a fake message from this domain can reach an inbox, and nobody is told.", Proof: "No _dmarc record at " + s.zone + ".", Where: where,
-			Fix: []string{"Add a TXT record named _dmarc: v=DMARC1; p=none; rua=mailto:you@" + s.zone, "Read two weeks of reports and fix any real sender that fails.", "Raise it to p=quarantine, then p=reject."}, Plain: "Fake email sent in your name isn't blocked."}
+			Fix: []string{"Add a TXT record named `_dmarc` with the content `v=DMARC1; p=none; rua=mailto:you@" + s.zone + "`", "Read two weeks of reports and fix any real sender that fails.", "Raise it to `p=quarantine`, then `p=reject`."}, Plain: "Fake email sent in your name isn't blocked."}
 	}
 	if len(found) > 1 {
 		return Result{State: Gap, Title: "There are " + strconv.Itoa(len(found)) + " DMARC records", Why: "Only one is allowed. With more, mail servers ignore all of them.", Proof: plural(len(found), "record", "records") + " at _dmarc." + s.zone + ".", Where: where, Fix: []string{"Keep one record and delete the others."}, Plain: "Your fake-email protection is switched off by a duplicate setting."}
@@ -728,7 +828,7 @@ func (s *scanner) dmarc() Result {
 	switch {
 	case tags["p"] != "quarantine" && tags["p"] != "reject":
 		return Result{State: Weak, Title: "Forged email is reported but not blocked", Why: "The policy only watches, so a fake message from this domain can still reach an inbox.", Proof: proof, Where: where,
-			Fix: []string{"Read two weeks of reports and confirm that every real sender passes.", "Change p=none to p=quarantine.", "After another two clean weeks, change it to p=reject."}, Plain: "Fake email sent in your name is noticed but not blocked."}
+			Fix: []string{"Read two weeks of reports and confirm that every real sender passes.", "Change `p=none` to `p=quarantine`.", "After another two clean weeks, change it to `p=reject`."}, Plain: "Fake email sent in your name is noticed but not blocked."}
 	case tags["sp"] == "none":
 		return Result{State: Weak, Title: "Subdomains aren't covered by DMARC", Why: "Forgers can use a made-up subdomain, which the policy lets through.", Proof: proof, Where: where, Fix: []string{"Remove sp=none so subdomains follow the main policy."}, Plain: "Fake email can still use made-up versions of your domain."}
 	case tags["pct"] != "" && tags["pct"] != "100":
@@ -743,13 +843,20 @@ func (s *scanner) mtaSTS() Result {
 		return unknown("DNS lookups didn't answer.")
 	}
 	if !mail {
+		if at := s.published(); at != "" {
+			fix := []string{"Set up email for " + s.zone + " with your email provider, which gives you the MX records to add.", "Or change the address on the site to one that works.", "Then send it a message from another account to make sure it arrives."}
+			if s.onCloudflareDNS() {
+				fix[0] = "In Cloudflare, open Email, then Email Routing, and forward " + at + " to an inbox you already use. It's free, and it adds the MX records for you."
+			}
+			return Result{State: Gap, Rank: 6, Title: "The email address on the site can't receive mail", Why: "People who write to it get an error back, or hear nothing, and you never see the message.", Proof: "The site shows " + at + ", but " + s.zone + " has no MX record, which is what tells other mail servers where to deliver.", Where: s.place("dns"), Fix: fix, Plain: "Email sent to the address on your website doesn't reach you."}
+		}
 		return unused("This domain doesn't receive email.")
 	}
 	recs, err := s.look.txt("_mta-sts." + s.zone)
 	if err != nil {
 		return unknown("DNS lookups didn't answer.")
 	}
-	fix := []string{"Publish a policy file at https://mta-sts." + s.zone + "/.well-known/mta-sts.txt, starting with mode: testing.", "Add the TXT record _mta-sts: v=STSv1; id=1", "After two clean weeks, change the mode to enforce."}
+	fix := []string{"Publish a policy file at `https://mta-sts." + s.zone + "/.well-known/mta-sts.txt`, starting with `mode: testing`.", "Add a TXT record named `_mta-sts` with the content `v=STSv1; id=1`", "After two clean weeks, change the mode to enforce."}
 	if len(startsWith(recs, "v=stsv1")) == 0 {
 		return Result{State: Weak, Title: "Incoming email can skip encryption", Why: "Someone between two mail servers can force messages to travel in the open.", Proof: "No _mta-sts record at " + s.zone + ".", Where: s.place("dns"), Fix: fix, Plain: "Email sent to you isn't always protected on the way."}
 	}
@@ -781,5 +888,5 @@ func (s *scanner) tlsReporting() Result {
 	if len(startsWith(recs, "v=tlsrptv1")) > 0 {
 		return holding("Reports are turned on.")
 	}
-	return Result{State: Weak, Title: "Nobody hears about it when email encryption fails", Why: "TLS reporting sends a daily note when other mail servers can't connect securely.", Proof: "No _smtp._tls record at " + s.zone + ".", Where: s.place("dns"), Fix: []string{"Add the TXT record _smtp._tls: v=TLSRPTv1; rua=mailto:you@" + s.zone}, Plain: "You aren't told when email to you fails to arrive securely."}
+	return Result{State: Weak, Title: "Nobody hears about it when email encryption fails", Why: "TLS reporting sends a daily note when other mail servers can't connect securely.", Proof: "No _smtp._tls record at " + s.zone + ".", Where: s.place("dns"), Fix: []string{"Add a TXT record named `_smtp._tls` with the content `v=TLSRPTv1; rua=mailto:you@" + s.zone + "`"}, Plain: "You aren't told when email to you fails to arrive securely."}
 }

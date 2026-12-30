@@ -41,6 +41,8 @@ ul{list-style:none}
 .fix p{margin-top:.04in}
 .saw{padding:.07in .1in;background:#eef5f5;font:7.6pt/1.6 "Martian Mono",Consolas,monospace;letter-spacing:-.02em;overflow-wrap:anywhere}
 .fix ol{margin-top:.07in;padding-left:.2in}
+code{padding:.01in .05in;border-radius:3pt;background:#eef5f5;font:8pt/1.6 "Martian Mono",Consolas,monospace;letter-spacing:-.02em;overflow-wrap:anywhere;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.plain small{display:block;color:#3d5a60;font-size:9pt}
 .where{color:#3d5a60;font-size:10pt}
 .next{break-before:page}
 table{width:100%;border-collapse:collapse;font-size:10pt}
@@ -91,7 +93,8 @@ body>table{width:calc(100% - 1.5in)}
 {{if .Dates}}<h2>Dates to know</h2><table class="small"><tbody>{{range .Dates}}<tr><th scope="row">{{.What}}</th><td>{{.When}}</td><td>{{.Left}}</td></tr>{{end}}</tbody></table>{{end}}
 {{if .Services}}<h2>Other companies' code on your site</h2><p class="note">These companies can see that someone visited, and their code runs on your pages. Remove any you don't use.</p><table class="small"><tbody>{{range .Services}}<tr><th scope="row">{{.Name}}</th><td>{{.For}}</td></tr>{{end}}</tbody></table>{{end}}
 {{if .Holding}}<h2>Already working well</h2><ul class="plain two">{{range .Holding}}<li><span class="m"></span><span>{{template "good" .}}</span></li>{{end}}</ul>{{end}}
-{{if .Unknown}}<h2>What couldn't be checked</h2><ul class="plain">{{range .Unknown}}<li><span class="m unknown"></span><span><b>{{.Name}}.</b> {{.Why}}</span></li>{{end}}</ul>{{end}}
+{{if .Unknown}}<h2>What couldn't be checked</h2><ul class="plain">{{range .Unchecked}}<li><span class="m unknown"></span><span>{{if gt .Count 1}}<b>{{.Count}} checks.</b> {{.Why}} <small>{{.Names}}.</small>{{else}}<b>{{.Names}}.</b> {{.Why}}{{end}}</span></li>{{end}}</ul>{{end}}
+{{if .Live}}<h2>Other addresses we found</h2><p class="note">These open a page of their own, so each one needs its own check. This report doesn't cover them.</p><ul class="plain two">{{range .Live}}<li><span class="m unknown"></span><span>{{.}}</span></li>{{end}}</ul>{{end}}
 {{if or .Gaps .Weak}}<section class="next"><h2>How to fix each one</h2><p class="note">This part is for whoever looks after the website.</p>
 {{range .Gaps}}{{template "fix" .}}{{end}}{{range .Quick}}{{template "fix" .}}{{end}}{{range .Later}}{{template "fix" .}}{{end}}</section>{{end}}
 <section class="next"><h2>Every check</h2>
@@ -105,5 +108,5 @@ body>table{width:calc(100% - 1.5in)}
 </body>
 </html>
 {{define "todo"}}<li><span class="m {{.State}}"></span><span>{{.Plain}}</span><em>{{.Where}}</em></li>{{end}}
-{{define "fix"}}<div class="fix"><h3><span class="m {{.State}}"></span>{{.Title}}{{if quick .ID}}<span class="tag">Quick fix</span>{{end}}</h3><p>{{.Why}}</p>{{if .Proof}}<p class="saw">{{.Proof}}</p>{{end}}<ol>{{range .Fix}}<li>{{.}}</li>{{end}}</ol><p class="where">Where: {{.Where}}</p></div>{{end}}
+{{define "fix"}}<div class="fix"><h3><span class="m {{.State}}"></span>{{.Title}}{{if quick .ID}}<span class="tag">Quick fix</span>{{end}}</h3><p>{{.Why}}</p>{{if .Proof}}<p class="saw">{{.Proof}}</p>{{end}}<ol>{{range .Fix}}<li>{{range steps .}}{{if .Code}}<code>{{.Text}}</code>{{else}}{{.Text}}{{end}}{{end}}</li>{{end}}</ol><p class="where">Where: {{.Where}}</p></div>{{end}}
 {{define "good"}}{{good .ID}}{{end}}

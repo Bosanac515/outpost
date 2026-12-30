@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,8 @@ type reportData struct {
 	Gaps, Weak, Holding, Unknown, Unused []scan.Result
 	Quick, Later                         []scan.Result // the weak spots, split by effort
 	Walls                                []wall
+	Unchecked                            []unchecked
+	Live                                 []string // subdomains that need a check of their own
 	Changes                              []Change
 	Dates                                []date
 	Services                             []service
@@ -43,6 +46,39 @@ type wall struct {
 	Name       string
 	Results    []scan.Result
 	Fine, Used int
+}
+
+// unchecked is a reason some checks couldn't run, with all the checks it stopped.
+type unchecked struct {
+	Names, Why string
+	Count      int
+}
+
+func byReason(l []scan.Result) (out []unchecked) {
+	for _, r := range l {
+		if i := slices.IndexFunc(out, func(u unchecked) bool { return u.Why == r.Why }); i >= 0 {
+			out[i].Names += ", " + r.Name
+			out[i].Count++
+		} else {
+			out = append(out, unchecked{r.Name, r.Why, 1})
+		}
+	}
+	return out
+}
+
+// steps splits a fix at its backticks, which mark text to copy exactly as it is.
+func steps(fix string) (out []step) {
+	for i, t := range strings.Split(fix, "`") {
+		if t != "" {
+			out = append(out, step{t, i%2 == 1})
+		}
+	}
+	return out
+}
+
+type step struct {
+	Text string
+	Code bool
 }
 
 type date struct{ What, When, Left string }
@@ -144,7 +180,8 @@ func renderReport(brand string, s Site, r *scan.Report, sum summary, image strin
 	dates := []date{{"Security certificate ends", "", ""}, {"Domain name runs out", "", ""}, {"Permission to check ends", "", ""}}
 	until, _ := time.ParseInLocation("2006-01-02", s.Until, time.Local)
 	d := reportData{Site: s, Brand: brand, Date: r.Finished.Local().Format("January 2, 2006"), Opening: headline(r), Paragraphs: strings.Split(text, "\n\n"), By: oneLine(sum.By, 140), Edited: sum.Edited, Requests: r.Requests,
-		Gaps: ranked(r, scan.Gap), Weak: ranked(r, scan.Weak), Holding: ranked(r, scan.Holding), Unknown: ranked(r, scan.Unknown), Unused: ranked(r, scan.Unused), Services: services(r.ScriptHosts)}
+		Gaps: ranked(r, scan.Gap), Weak: ranked(r, scan.Weak), Holding: ranked(r, scan.Holding), Unknown: ranked(r, scan.Unknown), Unused: ranked(r, scan.Unused), Services: services(r.ScriptHosts), Live: r.Live}
+	d.Unchecked = byReason(d.Unknown)
 	for i, at := range []time.Time{r.CertEnds, r.DomainEnds, until} {
 		if at.IsZero() {
 			continue
@@ -215,7 +252,7 @@ func renderReport(brand string, s Site, r *scan.Report, sum summary, image strin
 		}
 		*into = template.URL("data:font/woff2;base64," + base64.StdEncoding.EncodeToString(b))
 	}
-	t, err := template.New("report.html").Funcs(template.FuncMap{"good": goodText, "quick": scan.Quick}).ParseFS(files, "report.html")
+	t, err := template.New("report.html").Funcs(template.FuncMap{"good": goodText, "quick": scan.Quick, "steps": steps}).ParseFS(files, "report.html")
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +279,7 @@ func sheet(s Site, r *scan.Report) ([]byte, error) {
 	rows := [][]string{{"Site", "Checked", "Area", "Check", "Result", "Finding", "Why it matters", "What Outpost saw", "Where to fix it", "How to fix it", "Quick fix"}}
 	for _, st := range []scan.State{scan.Gap, scan.Weak, scan.Unknown, scan.Holding, scan.Unused} {
 		for _, x := range ranked(r, st) {
-			rows = append(rows, []string{s.Host, r.Finished.Local().Format("2006-01-02 15:04"), x.Wall, x.Name, words[st], x.Title, x.Why, x.Proof, x.Where, strings.Join(x.Fix, " "), quickWord(x)})
+			rows = append(rows, []string{s.Host, r.Finished.Local().Format("2006-01-02 15:04"), x.Wall, x.Name, words[st], x.Title, x.Why, x.Proof, x.Where, strings.ReplaceAll(strings.Join(x.Fix, " "), "`", ""), quickWord(x)})
 		}
 	}
 	for _, row := range rows {

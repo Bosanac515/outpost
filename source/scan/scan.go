@@ -4,6 +4,7 @@
 package scan
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -49,6 +50,8 @@ type Report struct {
 	CertEnds    time.Time `json:"certEnds"`
 	DomainEnds  time.Time `json:"domainEnds"`
 	ScriptHosts []string  `json:"scriptHosts"`
+	Live        []string  `json:"live,omitempty"`   // subdomains that show a page of their own, which this check doesn't cover
+	SentTo      string    `json:"sentTo,omitempty"` // the other site that the home page sends visitors to
 }
 
 // Event reports live progress: either a line of activity or a finished check.
@@ -116,7 +119,7 @@ func run(ctx context.Context, o Options, n network) (*Report, error) {
 	s.crawl()
 	for _, c := range Checks {
 		r := s.try(c)
-		r.ID, r.Wall, r.Name, r.Rank = c.ID, c.Wall, c.Name, c.Rank
+		r.ID, r.Wall, r.Name, r.Rank = c.ID, c.Wall, c.Name, cmp.Or(r.Rank, c.Rank)
 		r.Proof, r.Title, r.Why = clean(r.Proof, 400), clean(r.Title, 160), clean(r.Why, 500)
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("the check was stopped: %w", ctx.Err())
@@ -192,11 +195,13 @@ func (s *scanner) crawl() {
 	home, err := s.follow("https://" + s.host + "/")
 	if errors.Is(err, errElsewhere) {
 		to, _ := url.Parse(s.chain[len(s.chain)-1])
+		s.rep.SentTo, _ = CleanHost(to.Hostname())
 		s.blocked = "The home page sends visitors to " + to.Hostname() + ", which isn't part of this approval. Add that site instead."
 		return
 	}
 	if err != nil && !s.loop {
 		if home, err = s.follow("http://" + s.host + "/"); err != nil {
+			s.platform.cloudflare = s.platform.cloudflare || s.onCloudflareDNS() // nothing answered, so the name servers are the best clue
 			s.blocked = "The site didn't answer, so there was no page to read."
 			return
 		}
@@ -205,8 +210,6 @@ func (s *scanner) crawl() {
 		s.blocked = "The home page redirects in a loop, so there was no page to read."
 		return
 	}
-	s.platform.cloudflare = home.Header.Get("Cf-Ray") != ""
-	s.platform.github = home.Header.Get("X-Github-Request-Id") != "" || home.Header.Get("Server") == "GitHub.com"
 	if home.Header.Get("Cf-Mitigated") == "challenge" || home.Status == 401 || home.Status == 403 || home.Status == 429 || home.Status >= 500 {
 		s.blocked = fmt.Sprintf("The site answered %d and wouldn't show its pages to Outpost. Its firewall may need to allow the Outpost user agent.", home.Status)
 		return
@@ -311,6 +314,9 @@ func (s *scanner) follow(raw string) (*reply, error) {
 		if err != nil {
 			return nil, err
 		}
+		// A redirect shows what the site runs on just as well as a page does.
+		s.platform.cloudflare = s.platform.cloudflare || r.Header.Get("Cf-Ray") != "" || strings.EqualFold(r.Header.Get("Server"), "cloudflare")
+		s.platform.github = s.platform.github || r.Header.Get("X-Github-Request-Id") != "" || r.Header.Get("Server") == "GitHub.com"
 		next := r.location()
 		if next == nil {
 			return r, nil

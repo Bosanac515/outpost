@@ -60,6 +60,8 @@ const copy = (text) => attempt(async () => {
   }
   toast("Copied");
 });
+// Backticks in a fix mark text to use exactly as it is. Clicking it copies it.
+const step = (fix) => fix.split("`").map((t, i) => i % 2 ? el("button.value.mono" + (t.length > 90 ? ".long" : ""), { type: "button", title: "Copy", onclick: () => copy(t) }, t) : t);
 const day = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
 const tally = (r) => {
@@ -85,7 +87,7 @@ const lapsed = (s) => s.until < today();
 const whoReads = () => ({ ollama: "Ollama, on this PC", groq: "Groq's servers" })[data.settings.ai];
 const peek = (method, args, why = "") => {
   const facts = el("p.proof.mono.sent");
-  return el("details", { ontoggle: (e) => { if (e.target.open && !facts.textContent) attempt(async () => { facts.textContent = await ask(method, args); }); } }, el("summary", {}, el("span.soft", {}, `See exactly what goes to ${whoReads()}${why}`)), facts);
+  return el("details", { ontoggle: (e) => { if (e.target.open && !facts.textContent) attempt(async () => { facts.textContent = await ask(method, args); }); } }, el("summary", {}, el("span.soft", {}, `See exactly what ${{ ollama: "Ollama", groq: "Groq" }[data.settings.ai]} gets${why}`)), facts);
 };
 
 // The progress bar and stopwatch of the check that's running.
@@ -108,6 +110,9 @@ const zoomTo = (name) => attempt(async () => {
 });
 const zoomer = () => [el("span.soft", {}, "Zoom"), btn("\u2212", () => zoomTo("out"), "", { "aria-label": "Make everything smaller", title: "Smaller (Ctrl and -)" }),
   el("button.now", { type: "button", onclick: () => zoomTo("reset"), title: "Back to 100% (Ctrl and 0)" }, Math.round(zoomed * 100) + "%"), btn("+", () => zoomTo("in"), "", { "aria-label": "Make everything bigger", title: "Bigger (Ctrl and +)" })];
+
+// ago says how long it's been since a check, in days, which is all that matters for one.
+const ago = (iso) => { const d = Math.round((new Date(today() + "T12:00") - new Date(localDate(new Date(iso)) + "T12:00")) / 864e5); return d < 1 ? "Today" : d === 1 ? "Yesterday" : d < 60 ? `${d} days ago` : day(iso); };
 
 // Home
 
@@ -142,11 +147,11 @@ function home() {
       f.set(states(s.report), false);
       const busy = data.job && data.job.id === s.id;
       return el("a.card", { href: "#site-" + s.id, onpointerenter: () => { f.spin = 0.0005; f.start(); }, onpointerleave: () => { f.stop(); f.paint(); } }, c,
-        el("strong", {}, s.host), el("span.who", {}, s.client),
+        el("strong", { title: s.host }, s.host), el("span.who", {}, el("span", {}, s.client), s.report && el("small", {}, ago(s.report.finished))),
         el("div.tally", {}, busy ? el("span", {}, "Checking now") : s.queued ? el("span", {}, "Next in line") : lapsed(s) ? el("span", {}, el("i.dot.weak"), "Approval ended") : s.report ? [t.gap > 0 && el("span", {}, el("i.dot.gap"), n(t.gap, "gap")), t.weak > 0 && el("span", {}, el("i.dot.weak"), n(t.weak, "weak spot")), !t.gap && !t.weak && el("span", {}, el("i.dot"), "Everything is holding"), t.unknown > 0 && el("span", {}, el("i.dot.unknown"), `${t.unknown} not checked`)] : el("span", {}, el("i.dot.unused"), summary(s))));
     })),
     el("section.news", {}, el("div", {}, el("h2", {}, "Changed since the last check"), el("p.soft", {}, news.length ? "Most urgent first." : "")),
-      news.length ? el("ul", {}, news.slice(0, 12).map((c) => el("li", {}, el("i.dot." + (c.kind === "fixed" ? "holding" : c.kind)), el("span", {}, c.kind === "fixed" ? "Fixed: " + c.text : c.text), el("a", { href: `#site-${c.s.id}` }, c.s.host)))) : el("p.soft", {}, "Nothing has changed. Differences show up here after a site's second check.")));
+      news.length ? el("ul", {}, news.slice(0, 12).map((c) => el("li", {}, el("i.dot." + (c.kind === "fixed" ? "holding" : c.kind)), el("span", {}, c.kind === "fixed" ? "Fixed: " + c.text : c.text), el("a", { href: `#site-${c.s.id}`, onclick: () => { spot = { id: c.s.id, open: c.check, top: -1 }; } }, c.s.host)))) : el("p.soft", {}, "Nothing has changed. Differences show up here after a site's second check.")));
   const f = new Fort(canvas, { cx: 0.76, cy: 0.62, zoom: 0.98 });
   f.set(states((bad[0] || sites.find((s) => s.report) || sites[0]).report), false);
   f.start();
@@ -157,12 +162,20 @@ function row(cards) {
   const go = (d) => () => strip.scrollBy({ left: d * strip.clientWidth * 0.8, behavior: still.matches ? "auto" : "smooth" });
   const back = btn("\u2039", go(-1), ".turn.back", { "aria-label": "Earlier sites" }), on = btn("\u203a", go(1), ".turn.on", { "aria-label": "More sites" });
   const look = () => { along = strip.scrollLeft; back.hidden = along < 4; on.hidden = along + strip.clientWidth > strip.scrollWidth - 4; };
+  let goal = 0, gliding = 0;
+  const glide = () => { // a mouse wheel moves in jumps, so the row catches up smoothly
+    const left = goal - strip.scrollLeft;
+    strip.scrollLeft += Math.abs(left) < 4 ? left : left * 0.22;
+    gliding = Math.abs(left) < 4 ? 0 : requestAnimationFrame(glide);
+  };
   strip.addEventListener("scroll", look);
   strip.addEventListener("wheel", (e) => {
     const end = e.deltaY > 0 ? on.hidden : back.hidden;
     if (e.ctrlKey || e.shiftKey || !e.deltaY || end) return; // at either end the page scrolls as usual
     e.preventDefault();
-    strip.scrollLeft += e.deltaY;
+    goal = Math.min(strip.scrollWidth - strip.clientWidth, Math.max(0, (gliding ? goal : strip.scrollLeft) + e.deltaY));
+    if (still.matches) strip.scrollLeft = goal;
+    else if (!gliding) glide();
   }, { passive: false });
   new ResizeObserver(look).observe(strip);
   requestAnimationFrame(() => { strip.scrollLeft = along; look(); });
@@ -181,11 +194,13 @@ function site(id, spot) {
   $("#main").replaceChildren(el("div.site", {}, el("div.stage", {}, canvas, el("header", {}, el("a.link", { href: "#sites" }, "\u2039 All sites"), el("h1", {}, s.host), head, run, actions), el("div.zoom.zoomer", {}, el("span.soft", {}, "Fort"), btn("\u2212", () => fort.zoomBy(1 / 1.35), "", { "aria-label": "Zoom out of the fort", title: "Zoom out" }), btn("+", () => fort.zoomBy(1.35), "", { "aria-label": "Zoom in on the fort", title: "Zoom in. The mouse wheel works too" })), el("footer", {}, score, feed)), side));
   const fort = new Fort(canvas, { names: checkNames(), walls: wallNames(), cx: 0.52, cy: 0.59, zoom: 0.93, onPick: (i) => open(data.checks[i].id, true) });
   fort.start();
-  page = { kind: "site", id, key: "", shown: [], logged: 0, open: spot ? spot.open : null, fort };
+  page = { kind: "site", id, key: "", seen: new Set(), lead: new Map(), logged: 0, open: spot ? spot.open : null, fort };
 
   function open(check, scroll) {
+    const block = check;
+    check = page.lead.get(check) || check; // checks stopped by the same thing share one line
     page.open = page.open === check && !scroll ? null : check;
-    fort.picked = page.open ? data.checks.findIndex((c) => c.id === page.open) : -1;
+    fort.picked = page.open ? data.checks.findIndex((c) => c.id === block) : -1;
     if (fort.picked >= 0) fort.turnTo(fort.picked);
     for (const it of side.querySelectorAll(".item")) toggle(it, it.dataset.id === page.open);
     const it = page.open && side.querySelector(`[data-id="${CSS.escape(page.open)}"]`);
@@ -202,11 +217,12 @@ function site(id, spot) {
     it.firstChild.setAttribute("aria-expanded", "true");
     const r = it.result, steps = r.fix || [];
     it.append(el("div.more", {}, r.why && el("p.soft", {}, r.why), r.proof && el("p.proof.mono", {}, r.proof),
-      steps.length > 0 && [el("h3", {}, "How to fix it"), el("ol", {}, steps.map((f) => el("li", {}, f))), el("button.link", { type: "button", onclick: () => copy(`${r.title}\n${steps.map((f, i) => `${i + 1}. ${f}`).join("\n")}`) }, "Copy the steps")]));
+      steps.length > 0 && [el("h3", {}, "How to fix it"), el("ol", {}, steps.map((f) => el("li", {}, step(f)))), el("button.link", { type: "button", onclick: () => copy(`${r.title}\n${steps.map((f, i) => `${i + 1}. ${f.replaceAll("`", "")}`).join("\n")}`) }, "Copy the steps")]));
   };
   const item = (r) => {
-    const it = el("div.item", { "data-id": r.id }, el("button", { type: "button", "aria-expanded": "false", onclick: () => open(r.id) }, el("i.dot." + r.state), el("b", {}, r.title), el("small", {}, r.where || r.name)));
+    const it = el("div.item" + (data.job && !page.seen.has(r.id) ? ".fresh" : ""), { "data-id": r.id }, el("button", { type: "button", "aria-expanded": "false", onclick: () => open(r.id) }, el("i.dot." + r.state), el("b", {}, r.title), el("small", {}, r.where || r.name)));
     it.result = r;
+    page.seen.add(r.id);
     return it;
   };
 
@@ -236,16 +252,36 @@ function site(id, spot) {
     score.replaceChildren(...(report ? [["holding", "holding", t.holding], ["weak", n(t.weak, "weak spot").replace(/^\d+ /, ""), t.weak], ["gap", t.gap === 1 ? "gap" : "gaps", t.gap], ...(t.unused ? [["unused", "not needed", t.unused]] : [])].map(([c, name, v]) => el("div." + c, {}, el("dt", {}, name), el("dd", {}, String(v)))) : []));
     const keep = page.open;
     const of = (st) => ((report && report.results) || []).filter((r) => r.state === st).sort((a, b) => a.rank - b.rank);
+    // Checks that were stopped by the same thing are one line, not thirty.
+    const together = (l) => {
+      const by = Map.groupBy(l, (r) => r.why);
+      page.lead.clear();
+      return [...by.values()].map((g) => {
+        if (g.length < 2) return g[0];
+        for (const r of g) page.lead.set(r.id, g[0].id);
+        return { ...g[0], title: `${n(g.length, "check")} couldn't run`, where: "Same reason", proof: g.map((r) => r.name).join(", ") };
+      });
+    };
+    const alone = (host, text) => { // another address that needs its own approval and check
+      const known = data.sites.find((x) => x.host === host);
+      return el("div.line", {}, el("b.host", { title: host }, host), known ? el("a.link", { href: "#site-" + known.id }, "Open it") : btn(text, () => {
+        drafts.set("form new", { host, client: s.client, approvedBy: s.approvedBy, until: lapsed(s) ? "" : s.until, method: s.method, names: "" });
+        location.hash = "add";
+      }));
+    };
+    const live = (!job && s.report && s.report.live) || [], sentTo = !job && s.report && s.report.sentTo;
     const group = (title, l) => l.length > 0 && el("section", {}, el("h2", {}, title), l.map(item));
-    const fold = (title, l) => l.length > 0 && el("section", {}, el("details", {}, el("summary", {}, el("h3", {}, `${title} (${l.length})`)), l.map(item)));
+    const fold = (title, l, count = l.length) => l.length > 0 && el("section", {}, el("details", {}, el("summary", {}, el("h3", {}, `${title} (${count})`)), l.map(item)));
     side.replaceChildren(...[
       data.notice && el("section", {}, el("p.notice", {}, data.notice)),
       s.problem && el("section", {}, el("p.notice", {}, s.problem)),
-      !job && (s.changes || []).length > 0 && el("section", {}, el("h2", {}, "Changed since the last check"), s.changes.map((c) => el("p.tally", {}, el("span", {}, el("i.dot." + (c.kind === "fixed" ? "holding" : c.kind)), (c.kind === "fixed" ? "Fixed: " : "") + c.text)))),
+      !job && (s.changes || []).length > 0 && el("section", {}, el("h2", {}, "Changed since the last check"), el("ul.changes", {}, s.changes.map((c) => el("li", {}, el("button", { type: "button", onclick: () => open(c.check, true) }, el("i.dot." + (c.kind === "fixed" ? "holding" : c.kind)), el("span", {}, (c.kind === "fixed" ? "Fixed: " : "") + c.text)))))),
+      sentTo && el("section", {}, el("h2", {}, "This address only leads to another"), el("p.soft", {}, "Its pages are on the site below, so that's the one to check. Outpost still checks this address's domain and email."), alone(sentTo, "Add it")),
       !report && el("section", {}, el("h2", {}, approved(s) ? "Ready when you are" : "Approval comes first"), el("p.soft", {}, approved(s) ? "A check takes two to three minutes. It only reads what any visitor could read, and it never signs in, sends a form or tries out a flaw." : "Outpost won't check a site until its owner has allowed it.")),
       !job && report && !t.gap && !t.weak && el("section", {}, el("h2", {}, "Nothing to fix"), el("p.soft", {}, t.unknown ? "Everything Outpost could check is holding." : "Every check is holding.")),
       !job && report && report.results.length < data.checks.length && el("section", {}, el("p.notice", {}, `Outpost learned ${data.checks.length - report.results.length} new checks since this result. Check again to run them.`)),
-      group("Fix now", of("gap")), group("Make stronger", of("weak")), fold("Couldn't check", of("unknown")), fold("Holding", of("holding")), fold("Not needed on this site", of("unused")),
+      group("Fix now", of("gap")), group("Make stronger", of("weak")), live.length > 0 && el("section", {}, el("h2", {}, "Not covered by this check"), el("p.soft", {}, `${live.length === 1 ? "This subdomain has" : "These subdomains have"} a page of ${live.length === 1 ? "its" : "their"} own. Outpost only made sure a stranger can't take ${live.length === 1 ? "it" : "them"} over.`), el("div.others", {}, live.map((h) => alone(h, "Add as its own site")))),
+      fold("Couldn't check", together(of("unknown")), of("unknown").length), fold("Holding", of("holding")), fold("Not needed on this site", of("unused")),
       !job && el("section", {}, el("details", {}, el("summary", {}, el("h3", {}, "Approval")), el("p.soft", {}, `${s.client}. Approved by ${s.approvedBy} until ${day(s.until + "T12:00")}, ${{ dns: "confirmed by DNS record", file: "confirmed by a file on the site", letter: "in writing" }[s.method]}.`),
         el("div.row", {}, el("a.link", { href: "#add-" + id }, "Edit this site"), btn("Remove this site", () => removeSite(s), ".danger")))),
     ].filter(Boolean));
@@ -255,7 +291,8 @@ function site(id, spot) {
   if (!spot) return;
   const d = side.querySelector("details:has(.item[data-open])");
   if (d) d.open = true;
-  side.scrollTop = spot.top;
+  if (spot.top >= 0) side.scrollTop = spot.top;
+  else if (d || $(".item[data-open]", side)) $(".item[data-open]", side).scrollIntoView({ block: "center" });
 }
 
 function dialog(...kids) {
@@ -613,12 +650,26 @@ function credits() {
 // Moving around
 
 let last = "sites", spot = null; // where Sites goes back to from Investigate and Settings
+// route fades from one screen to the next. A site's fort on the home screen grows into the one on its own page, and back.
 function route() {
+  const card = (id) => $(`.card[href="#site-${CSS.escape(id)}"] canvas`), to = location.hash.slice(6);
+  if (!page || !document.startViewTransition || still.matches || document.hidden) return show();
+  const from = page.kind === "site" ? page.id : null, small = page.kind === "home" && location.hash.startsWith("#site-") && card(to);
+  if (small) small.style.viewTransitionName = "fort";
+  let back = null;
+  const fade = document.startViewTransition(() => {
+    show();
+    if (from && page.kind === "home" && (back = card(from))) back.style.viewTransitionName = "fort";
+  });
+  for (const p of [fade.ready, fade.updateCallbackDone, fade.finished]) p.catch(() => {}); // a newer change simply replaces this one
+  fade.finished.catch(() => {}).then(() => { if (back) back.style.viewTransitionName = ""; });
+}
+function show() {
   const h = location.hash.slice(1) || "sites", aside = h === "settings" || h === "investigate", back = page && (page.kind === "settings" || page.kind === "investigate");
   if (page && page.kind === "site") spot = { id: page.id, open: page.open, top: $(".side").scrollTop };
   if (!aside) last = h;
   document.querySelectorAll("dialog").forEach((d) => d.close());
-  if (h.startsWith("site-")) site(h.slice(5), back && spot && spot.id === h.slice(5) ? spot : null);
+  if (h.startsWith("site-")) site(h.slice(5), spot && spot.id === h.slice(5) && (back || spot.top < 0) ? spot : null);
   else if (h === "add" || h.startsWith("add-")) add(h.slice(4));
   else if (h === "settings") settings();
   else if (h === "investigate") investigate();
@@ -629,8 +680,10 @@ function route() {
   if (!$("#main").contains(document.activeElement)) $("#main").focus({ preventScroll: true });
 }
 
-async function refresh() {
-  data = await ask("view");
+async function refresh(light) {
+  const job = light && data.job ? await ask("job") : null;
+  if (job && data.job && job.id === data.job.id) data.job = job; // the same check is still going, so nothing else has changed
+  else data = await ask("view");
   const run = $("#run"), busy = data.job && data.sites.find((x) => x.id === data.job.id), left = data.sites.filter((x) => x.queued).length;
   run.hidden = !busy || location.hash === "#site-" + data.job.id; // that page shows its own
   if (busy) { run.href = "#site-" + busy.id; progress(run, busy.host + (left ? `, ${left} more after it` : "")); }
@@ -638,7 +691,7 @@ async function refresh() {
   if (page && page.kind === "site") page.update();
   if (page && page.kind === "home" && page.key !== homeKey() && !(page.key === "none" && !data.sites.length)) home();
   clearTimeout(polling);
-  polling = setTimeout(() => refresh().catch(() => {}), data.job ? 350 : 15000);
+  polling = setTimeout(() => refresh(true).catch(() => {}), data.job ? 350 : 15000);
 }
 
 addEventListener("hashchange", route);
@@ -648,4 +701,4 @@ $("#zoom").append(...zoomer());
 zoomTo("");
 addEventListener("focus", () => data && refresh().catch(() => {}));
 for (const t of ["dragover", "drop"]) addEventListener(t, (e) => { if (e.target.type !== "file") e.preventDefault(); });
-document.fonts.load('600 12px "Host Grotesk"').catch(() => {}).then(refresh).then(route).catch((e) => $("#main").replaceChildren(el("div.wide", {}, el("h1", {}, "Outpost can't open its data"), el("p.soft", {}, sentence(e)), el("p.soft", {}, "Nothing was changed. This happens when the files were copied from another PC or Windows account."))));
+document.fonts.load('600 12px "Host Grotesk"').catch(() => {}).then(() => refresh()).then(route).catch((e) => $("#main").replaceChildren(el("div.wide", {}, el("h1", {}, "Outpost can't open its data"), el("p.soft", {}, sentence(e)), el("p.soft", {}, "Nothing was changed. This happens when the files were copied from another PC or Windows account."))));

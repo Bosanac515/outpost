@@ -23,6 +23,7 @@ type lookup struct {
 	client *http.Client
 	mu     sync.Mutex
 	seen   map[string]*dnsReply
+	danger map[string]bool // what the malware filter said about each name
 }
 
 const (
@@ -55,7 +56,7 @@ func newLookup(ctx context.Context, n network) *lookup {
 			return errors.New("refusing that redirect")
 		}
 		return nil
-	}}, seen: map[string]*dnsReply{}}
+	}}, seen: map[string]*dnsReply{}, danger: map[string]bool{}}
 }
 
 // fetch reads from a fixed public service. HTTPS only, certificates verified, size bounded.

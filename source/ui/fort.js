@@ -17,7 +17,9 @@ const css = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
 const mix = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
 const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
 
-// Contour lines of a made-up landscape, worked out once: [x1, y1, x2, y2, height, distance].
+// Contour lines of a made-up landscape, worked out once. Each is one long line, because drawing
+// thousands of tiny ones is what makes a slow graphics card stutter: [band, height, x, y, x, y, ...].
+const BANDS = [[150, 0.5], [230, 0.4], [300, 0.28], [370, 0.17], [430, 0.08]];
 const TERRAIN = (() => {
   const rise = (x, y) => {
     const r = Math.hypot(x, y), edge = Math.min(1, Math.max(0, (r - 170) / 200));
@@ -45,7 +47,34 @@ const TERRAIN = (() => {
       }
     }
   }
-  return lines;
+  // Join the pieces that touch.
+  const at = (x, y, lv) => `${Math.round(x * 50)},${Math.round(y * 50)},${lv}`, ends = new Map(), used = new Set(), out = [];
+  lines.forEach((l, i) => { for (const k of [at(l[0], l[1], l[4]), at(l[2], l[3], l[4])]) ends.set(k, [...(ends.get(k) || []), i]); });
+  const follow = (pts, lv) => {
+    for (;;) {
+      const [x, y] = pts[pts.length - 1], next = (ends.get(at(x, y, lv)) || []).find((i) => !used.has(i));
+      if (next === undefined) return pts;
+      used.add(next);
+      const l = lines[next];
+      pts.push(at(l[0], l[1], lv) === at(x, y, lv) ? [l[2], l[3]] : [l[0], l[1]]);
+    }
+  };
+  // Leave out points that sit on a straight line between their neighbors.
+  const thin = (p) => {
+    if (p.length < 3) return p;
+    const [a, b] = [p[0], p[p.length - 1]], dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+    let far = 0, best = 0;
+    p.forEach((q, i) => { const d = len < 1e-6 ? Math.hypot(q[0] - a[0], q[1] - a[1]) : Math.abs(dy * (q[0] - a[0]) - dx * (q[1] - a[1])) / len; if (d > far) { far = d; best = i; } });
+    return far < 0.3 ? [a, b] : [...thin(p.slice(0, best + 1)), ...thin(p.slice(best)).slice(1)];
+  };
+  const band = ([x, y]) => { const d = Math.hypot(x, y); let i = BANDS.length - 1; while (i && d < BANDS[i][0]) i--; return i; };
+  lines.forEach((l, i) => {
+    if (used.has(i)) return;
+    used.add(i);
+    const lv = l[4], whole = thin([...follow([[l[0], l[1]]], lv).slice(1).reverse(), ...follow([[l[0], l[1]], [l[2], l[3]]], lv)]);
+    for (let n = 1, from = 0; n < whole.length; n++) if (n === whole.length - 1 || band(whole[n]) !== band(whole[from])) { out.push([band(whole[from]), lv, ...whole.slice(from, n + 1).flat()]); from = n; }
+  });
+  return out;
 })();
 
 class Fort {
@@ -62,6 +91,9 @@ class Fort {
     this.frame = 0;
     this.near = 1; // how far the person has zoomed in
     this.pan = [0, 0];
+    this.want = { near: 1, pan: [0, 0] }; // where the zoom is heading
+    this.coast = 0; // turning left over from a drag
+    this.calm = 1; // 1 when the fort turns by itself, 0 while someone holds it
     this.reach = 300;
     if (onPick) this.listen();
     new ResizeObserver(() => this.paint()).observe(canvas);
@@ -79,18 +111,26 @@ class Fort {
   listen() {
     const c = this.canvas;
     let drag = null;
-    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, yaw: this.yaw, moved: false }; c.setPointerCapture(e.pointerId); });
+    c.addEventListener("pointerdown", (e) => { drag = { x: e.clientX, yaw: this.yaw, moved: false, last: e.clientX, at: e.timeStamp }; this.coast = 0; c.setPointerCapture(e.pointerId); });
     c.addEventListener("pointermove", (e) => {
       if (drag) {
         const dx = e.clientX - drag.x;
         if (Math.abs(dx) > 4) drag.moved = true;
-        if (drag.moved) { this.yaw = drag.yaw - dx * 0.006; this.spin = 0; this.held = performance.now(); }
+        if (drag.moved) {
+          const ms = Math.max(1, e.timeStamp - drag.at);
+          this.coast += ((drag.last - e.clientX) * 0.006 / ms - this.coast) * Math.min(1, ms / 40);
+          this.yaw = drag.yaw - dx * 0.006;
+          this.swing = null;
+          this.held = performance.now();
+          this.grip = true;
+          Object.assign(drag, { last: e.clientX, at: e.timeStamp });
+        }
       }
       const r = c.getBoundingClientRect(), hit = this.at(e.clientX - r.left, e.clientY - r.top);
       if (hit !== this.hover) { this.hover = hit; c.style.cursor = hit >= 0 ? "pointer" : "grab"; }
       this.paint();
     });
-    c.addEventListener("pointerup", () => { if (drag && !drag.moved && this.hover >= 0) this.onPick(this.hover); drag = null; });
+    c.addEventListener("pointerup", (e) => { if (drag && !drag.moved && this.hover >= 0) this.onPick(this.hover); this.coast = drag && drag.moved && e.timeStamp - drag.at < 80 ? Math.max(-0.003, Math.min(0.003, this.coast)) : 0; drag = null; this.grip = false; });
     c.addEventListener("pointerleave", () => { this.hover = -1; this.paint(); });
     c.addEventListener("wheel", (e) => {
       if (e.ctrlKey) return; // that zooms the whole window
@@ -102,9 +142,9 @@ class Fort {
 
   // zoomBy keeps the point under the mouse where it is. Zooming back out recenters the fort.
   zoomBy(by, x = this.canvas.clientWidth * this.cx, y = this.canvas.clientHeight * this.cy) {
-    const to = Math.min(3, Math.max(1, this.near * by)), k = to / this.near, px = x - this.canvas.clientWidth * this.cx, py = y - this.canvas.clientHeight * this.cy;
-    this.pan = to === 1 ? [0, 0] : [px - (px - this.pan[0]) * k, py - (py - this.pan[1]) * k];
-    this.near = to;
+    const was = this.want, to = Math.min(3, Math.max(1, was.near * by)), k = to / was.near, px = x - this.canvas.clientWidth * this.cx, py = y - this.canvas.clientHeight * this.cy;
+    this.want = { near: to, pan: to === 1 ? [0, 0] : [px - (px - was.pan[0]) * k, py - (py - was.pan[1]) * k] };
+    if (still.matches || !this.frame) Object.assign(this, { near: to, pan: this.want.pan });
     this.canvas.parentNode.classList.toggle("near", to > 1);
     this.paint();
   }
@@ -125,9 +165,26 @@ class Fort {
     this.swing = { from: this.yaw, by: d, at: performance.now() };
   }
 
-  start() { if (!this.frame) { this.last = performance.now(); const tick = (t) => { this.frame = requestAnimationFrame(tick); if (!document.hidden && this.canvas.isConnected) this.draw(t); if (!this.canvas.isConnected) this.stop(); }; this.frame = requestAnimationFrame(tick); } }
+  start() {
+    if (this.frame) return;
+    this.last = performance.now();
+    let late = 0, before = 0;
+    const tick = (t) => {
+      if (!this.canvas.isConnected) return this.stop();
+      this.frame = requestAnimationFrame(tick);
+      if (document.hidden) return;
+      // Turning by itself is slow, so 60 or so frames a second look the same as 240 and leave the laptop cool.
+      if (t - this.last < 13 && !this.grip && !this.swing && Math.abs(this.want.near - this.near) < 0.002 && Math.abs(this.coast) < 1e-5) return;
+      const gap = t - before; // a graphics card that can't keep up gets fewer pixels to draw, and the motion stays smooth
+      before = t;
+      if (gap > 24 && gap < 120) late++; else if (late > 0) late -= 0.5;
+      if (late > 30 && Fort.detail > 0.6) { Fort.detail *= 0.82; late = 0; }
+      this.draw(t);
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
   stop() { cancelAnimationFrame(this.frame); this.frame = 0; }
-  paint() { if (!this.frame) requestAnimationFrame((t) => this.draw(t)); }
+  paint() { if (!this.frame && !this.due) this.due = requestAnimationFrame((t) => { this.due = 0; this.draw(t); }); }
 
   p(x, y, z) {
     const a = x * this.c - y * this.s, b = x * this.s + y * this.c;
@@ -172,7 +229,7 @@ class Fort {
   draw(t) {
     const c = this.canvas, w = c.clientWidth, h = c.clientHeight;
     if (!w || !h) return;
-    this.dpr = Math.min(2, devicePixelRatio || 1);
+    this.dpr = Math.min(2, devicePixelRatio || 1) * (this.frame ? Fort.detail : 1);
     if (c.width !== Math.round(w * this.dpr) || c.height !== Math.round(h * this.dpr)) { c.width = Math.round(w * this.dpr); c.height = Math.round(h * this.dpr); }
     const g = this.g, dt = Math.min(60, t - (this.last || t));
     this.last = t;
@@ -180,7 +237,17 @@ class Fort {
       const k = (t - this.swing.at) / 900;
       this.yaw = this.swing.from + this.swing.by * ease(k);
       if (k >= 1) this.swing = null;
-    } else if (this.frame && !still.matches && this.picked < 0 && !(this.held && t - this.held < 4000)) this.yaw += dt * (this.spin || 0.00006);
+    } else if (this.frame && !still.matches) {
+      const idle = this.picked < 0 && !(this.held && t - this.held < 4000);
+      this.calm += ((idle ? 1 : 0) - this.calm) * Math.min(1, dt / 500); // so it never starts or stops with a jerk
+      if (!this.grip) { this.yaw += dt * this.coast; this.coast *= Math.exp(-dt / 200); }
+      this.yaw += dt * (this.spin || 0.00006) * this.calm;
+    }
+    if (this.frame) {
+      const k = 1 - Math.exp(-dt / 75);
+      this.near += (this.want.near - this.near) * k;
+      this.pan = this.pan.map((v, i) => v + (this.want.pan[i] - v) * k);
+    }
     Object.assign(this, { c: Math.cos(this.yaw), s: Math.sin(this.yaw), cp: Math.cos(this.pitch), sp: Math.sin(this.pitch) });
     this.k = Math.min(c.width / 330, c.height / (this.small ? 250 : 262)) * this.zoom * this.near / (G * 0.96);
     this.ox = c.width * this.cx + this.pan[0] * this.dpr;
@@ -196,17 +263,24 @@ class Fort {
   }
 
   terrain() {
-    const g = this.g, bands = [[150, 0.5], [230, 0.4], [300, 0.28], [370, 0.17], [430, 0.08]];
-    const paths = bands.map(() => new Path2D());
+    const g = this.g, { c, s, cp, sp, ox, oy } = this, paths = BANDS.map(() => new Path2D()), W = this.canvas.width, H = this.canvas.height;
     for (const l of TERRAIN) {
-      const a = this.p(l[0], l[1], l[4]), b = this.p(l[2], l[3], l[4]);
-      let i = bands.length - 1;
-      while (i && l[5] < bands[i][0]) i--;
-      paths[i].moveTo(a[0], a[1]);
-      paths[i].lineTo(b[0], b[1]);
+      const path = paths[l[0]], z = l[1];
+      let out = 15; // which side of the picture the whole line is on, if any
+      const pts = [];
+      for (let i = 2; i < l.length; i += 2) { // p(), written out because this runs thousands of times a frame
+        const b = l[i] * s + l[i + 1] * c, k = (620 / (620 - (b * cp + z * sp))) * this.k, x = ox + (l[i] * c - l[i + 1] * s) * k, y = oy + (b * sp - z * cp) * k;
+        out &= (x < 0 ? 1 : 0) | (x > W ? 2 : 0) | (y < 0 ? 4 : 0) | (y > H ? 8 : 0);
+        pts.push(x, y);
+      }
+      if (out) continue;
+      path.moveTo(pts[0], pts[1]);
+      for (let i = 2; i < pts.length; i += 2) path.lineTo(pts[i], pts[i + 1]);
     }
     g.lineWidth = this.dpr * 0.9;
-    bands.forEach((b, i) => { g.strokeStyle = `rgba(74,190,190,${b[1]})`; g.stroke(paths[i]); });
+    g.lineJoin = "round";
+    BANDS.forEach((b, i) => { g.strokeStyle = `rgba(74,190,190,${b[1]})`; g.stroke(paths[i]); });
+    g.lineJoin = "miter";
   }
 
   ring(r, turn = 0, other = r) {
@@ -335,7 +409,9 @@ class Fort {
 
   block(b, i, s, t) {
     const g = this.g, k = ease((t - b.at) / 620), A = LOOK[b.from], B = LOOK[b.state], z = A.h + (B.h - A.h) * k;
-    const raise = i === this.picked ? 5 : i === this.hover ? 2.5 : 0;
+    const lift = i === this.picked ? 5 : i === this.hover ? 2.5 : 0;
+    b.lift = this.frame && !still.matches ? (b.lift || 0) + (lift - (b.lift || 0)) * 0.24 : lift;
+    const raise = b.lift < 0.05 ? 0 : b.lift;
     const w = 5.9, d = 4.6, at = (u, v) => [s.x + s.nx * v - s.ny * u, s.y + s.ny * v + s.nx * u];
     const o = [at(-w, -d), at(-w, d), at(w, d), at(w, -d)];
     const path = new Path2D();
@@ -411,3 +487,4 @@ class Fort {
     return url;
   }
 }
+Fort.detail = 1; // the share of full resolution that this PC can draw smoothly

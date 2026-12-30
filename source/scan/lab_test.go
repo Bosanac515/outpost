@@ -385,6 +385,9 @@ func TestBrokenSiteFindsEveryProblem(t *testing.T) {
 			}
 		}
 	}
+	if fix := strings.Join(got["csp"].Fix, " "); strings.Contains(fix, "script-src") || !strings.Contains(fix, "signs of being hacked") {
+		t.Errorf("a hacked site's own code went into a policy: %s", fix)
+	}
 	if strings.Contains(got["thirdparty"].Proof, "not-real.com") {
 		t.Error("a tag quoted inside a script was treated as real")
 	}

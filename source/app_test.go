@@ -826,3 +826,63 @@ func tweak(r *scan.Report, host string, run int) {
 		x.Proof = strings.ReplaceAll(x.Proof, "broken-site.com", host)
 	}
 }
+
+func TestReportGroupsRepeatsAndNamesOtherAddresses(t *testing.T) {
+	r := sample(t)
+	const why = "The home page sends visitors to main-site.com, which isn't part of this approval."
+	for i := range r.Results {
+		if i >= 15 {
+			r.Results[i] = scan.Result{ID: r.Results[i].ID, Wall: r.Results[i].Wall, Name: r.Results[i].Name, State: scan.Unknown, Why: why}
+		}
+	}
+	r.Results[0].Fix = []string{"Add `v=spf1 -all` & save"}
+	r.Live = []string{"donate.harborfund.example.com"}
+	s := Site{Host: "harborfund.example.com", Client: "Harbor Fund", ApprovedBy: "Dana", Until: "2027-12-31", Method: "dns"}
+	b, err := renderReport("", s, r, summary{}, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page := string(b)
+	if n := strings.Count(page, "The home page sends visitors to main-site.com"); n != 1 || !strings.Contains(page, "30 checks.") {
+		t.Errorf("one reason was printed %d times", n)
+	}
+	for _, want := range []string{"donate.harborfund.example.com", "<code>v=spf1 -all</code> &amp; save"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the report leaves out %q", want)
+		}
+	}
+	rows, _ := sheet(s, r)
+	if strings.Contains(page, "`") || bytes.Contains(rows, []byte("`")) || !bytes.Contains(rows, []byte("Add v=spf1 -all & save")) {
+		t.Error("the marks around exact text were left in")
+	}
+}
+
+func TestOpenedReportsAreForgottenWithTheFiles(t *testing.T) {
+	a := testApp(t)
+	s := addSite(t, a, "harborfund.example.com", "dns")
+	call(t, a, "confirm", map[string]string{"id": s.ID})
+	if v, err := call(t, a, "job", nil); err != nil || v.(*job) != nil {
+		t.Errorf("nothing is running, but the answer was %v, %v", v, err)
+	}
+	held := func() (n int) { a.store.opened.Range(func(any, any) bool { n++; return true }); return n }
+	for _, method := range []string{"forgetAll", "remove"} {
+		call(t, a, "check", map[string]string{"id": s.ID})
+		waitIdle(t, a)
+		if held() != 1 {
+			t.Fatalf("%d results are held after one check", held())
+		}
+		if _, err := call(t, a, method, map[string]string{"id": s.ID}); err != nil || held() != 0 {
+			t.Errorf("%s left %d results in memory: %v", method, held(), err)
+		}
+	}
+	// Two checks in one second share a file name, so the second must replace what was read.
+	r := sample(t)
+	r.Requests = 1
+	a.store.saveReport("x", r)
+	a.store.reports("x")
+	r.Requests = 2
+	a.store.saveReport("x", r)
+	if last, _, _ := a.store.reports("x"); last.Requests != 2 {
+		t.Error("an old result was shown")
+	}
+}

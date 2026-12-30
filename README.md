@@ -18,7 +18,7 @@
 
 ## Why Outpost
 
-**It only looks.** Outpost never signs in, sends a form or tries out a flaw. It won't check a site until the owner has approved it, and it reads the DNS record or file that proves it again before every check.
+**It only looks.** Outpost never changes a site. It tells you how to fix something, and you make the change. It doesn't sign in, send a form or try out a flaw either. It won't check a site until the owner has approved it, and it reads the DNS record or file that proves it again before every check.
 
 **It says what to do next.** Every finding tells you why it matters, what Outpost saw, where to fix it, and the exact steps. The most urgent ones come first.
 
@@ -46,10 +46,13 @@
 **Check**
 - 45 checks on nine walls, in a minute or two.
 - Finds exposed keys of more than 50 kinds, in the pages, the site's scripts and the scripts those load.
-- Spots hacked sites: fake "verify you are human" boxes, hidden code and planted spam.
+- Spots hacked sites: fake "verify you are human" boxes, hidden code and planted spam, in any language.
+- Writes a script policy (CSP) for the site from what its pages really use, so turning it on doesn't break the menu, the map or the donation form. Known dangerous addresses are left out, and there's no draft at all while a site looks hacked.
+- Names the subdomains it found but didn't check, so you can add each one with a click.
 
 **Report**
 - PDF, web page or spreadsheet, with your own name or company on it.
+- Every DNS record and header to add is written out in full. In the app, click one to copy it.
 - A score for each area, quick wins first, what changed since last time, and whose code runs on the site.
 
 **Watch**
@@ -88,7 +91,7 @@ Windows may warn that it doesn't know the app, because it isn't signed. To make 
 |---|---|
 | **Encryption** | Certificate, TLS versions, HTTPS redirect, redirect path, mixed content |
 | **Domain** | Expiry and transfer lock, DNS records, DNSSEC, old subdomains, security contact |
-| **Email** | SPF, DKIM, DMARC, MTA-STS, TLS reporting |
+| **Email** | SPF, DKIM, DMARC, MTA-STS, TLS reporting, and whether the address on the site can get mail at all |
 | **Browser rules** | Privacy headers, script policy, HSTS, file type safeguard, cookies |
 | **Trust** | Access from other sites, clickjacking, open redirects, host header, login tokens |
 | **Exposure** | Private files, leaked keys, debug pages, admin pages, source maps |

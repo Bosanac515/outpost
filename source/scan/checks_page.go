@@ -26,7 +26,7 @@ func (s *scanner) headers() Result {
 	for _, h := range want {
 		if s.header(h.name) == "" && !(h.name == "Referrer-Policy" && s.meta("name", "referrer") != "") {
 			missing = append(missing, h.name+s.ignored(h.name))
-			fix = append(fix, "Add "+h.name+": "+h.value)
+			fix = append(fix, "Add `"+h.name+": "+h.value+"`")
 		}
 	}
 	if len(missing) == 0 {
@@ -53,74 +53,35 @@ func (s *scanner) ignored(header string) string {
 	return " (it's in a meta tag, which browsers ignore, so it has to be a real header)"
 }
 
-// policy returns the site's Content-Security-Policy as directives, from the header or a meta tag.
-func (s *scanner) policy() (raw string, d map[string]string) {
-	raw = s.header("Content-Security-Policy")
-	if raw == "" {
-		raw = s.meta("http-equiv", "Content-Security-Policy")
-	}
-	d = map[string]string{}
-	for _, p := range strings.Split(raw, ";") {
-		if k, v, _ := strings.Cut(strings.TrimSpace(p), " "); k != "" {
-			d[strings.ToLower(k)] = " " + strings.ToLower(v) + " "
-		}
-	}
-	return raw, d
-}
-
 func (s *scanner) csp() Result {
 	if len(s.pages) == 0 {
 		return unknown(s.blocked)
 	}
-	raw, d := s.policy()
-	if raw == "" {
+	_, all := s.policies()
+	if len(all) == 0 {
 		proof := "No Content-Security-Policy on the home page."
 		if s.header("Content-Security-Policy-Report-Only") != "" {
 			proof = "The policy is set to report only, so nothing is blocked yet."
 		}
-		return Result{State: Weak, Title: "Nothing limits which scripts can run", Why: "If someone slips code into a page, the browser runs it with full access to that page.", Proof: proof, Where: s.place("header"),
-			Fix: []string{s.headerStep(), "Start with this report-only draft built from the scripts Outpost saw: Content-Security-Policy-Report-Only: " + s.draftPolicy(), "After a week with nothing broken, rename it to Content-Security-Policy."}, Plain: "If someone slipped bad code into your site, browsers would run it."}
-	}
-	var bad []string
-	src, ok := d["script-src"]
-	if !ok {
-		src, ok = d["default-src"]
-	}
-	switch {
-	case !ok:
-		bad = append(bad, "no script-src or default-src")
-	default:
-		if strings.Contains(src, " 'unsafe-inline' ") && !strings.Contains(src, "'nonce-") && !strings.Contains(src, "'sha256-") && !strings.Contains(src, "'sha384-") && !strings.Contains(src, "'sha512-") {
-			bad = append(bad, "'unsafe-inline' lets injected code run")
+		if s.looksHacked() {
+			return Result{State: Weak, Title: "Nothing limits which scripts can run", Why: "If someone slips code into a page, the browser runs it with full access to that page.", Proof: proof, Where: s.place("header"),
+				Fix: []string{"Don't add a script policy yet. This site shows signs of being hacked, and a policy written now could approve the attacker's code.", "Fix what's listed under Hack signs first, then check again. Outpost writes the draft once those are clear."}, Plain: "If someone slipped bad code into your site, browsers would run it."}
 		}
-		if strings.Contains(src, " 'unsafe-eval' ") {
-			bad = append(bad, "'unsafe-eval' lets text run as code")
+		draft, changing := s.draftPolicy()
+		fix := []string{s.headerStep(), "Start with this report-only draft, which allows everything Outpost saw on " + plural(len(s.pages), "page", "pages") + ": `Content-Security-Policy-Report-Only: " + draft + "` Take out any address you don't recognize.",
+			"For a week, use every page, menu, form and map with the browser's console open. Press F12, then Console. Each red line about Content Security Policy names something the draft would block, so add its address to the draft.",
+			"When the console stays quiet, rename the header to `Content-Security-Policy`."}
+		if changing > 0 {
+			fix = append(fix, plural(changing, "small script in the page changes", "small scripts in the page change")+" on every visit, so the draft can't allow "+map[bool]string{true: "it", false: "them"}[changing == 1]+". Cloudflare's bot check is the usual one, and the site works without it.")
 		}
-		if strings.Contains(src, " * ") || strings.Contains(src, " https: ") || strings.Contains(src, " http: ") || strings.Contains(src, " data: ") {
-			bad = append(bad, "scripts may come from almost anywhere")
-		}
+		return Result{State: Weak, Title: "Nothing limits which scripts can run", Why: "If someone slips code into a page, the browser runs it with full access to that page.", Proof: proof, Where: s.place("header"), Fix: fix, Plain: "If someone slipped bad code into your site, browsers would run it."}
 	}
-	if _, ok := d["base-uri"]; !ok {
-		bad = append(bad, "no base-uri")
-	}
-	if d["object-src"] == "" && !strings.Contains(d["default-src"], "'none'") {
-		bad = append(bad, "no object-src")
-	}
+	bad := policyGaps(all)
 	if len(bad) == 0 {
 		return holding("A policy is set with no obvious way around it.")
 	}
 	return Result{State: Weak, Title: "The script policy has gaps", Why: "The policy exists, but these openings let injected code run anyway.", Proof: "Found: " + strings.Join(bad, "; ") + ".", Where: s.place("header"),
-		Fix: []string{"Move inline scripts into files, or allow each one with a nonce or hash, then remove 'unsafe-inline'.", "Add base-uri 'self' and object-src 'none'."}, Plain: "Your site's rule about which code can run has openings."}
-}
-
-func (s *scanner) draftPolicy() string {
-	src := "'self'"
-	for _, h := range s.rep.ScriptHosts {
-		if hostRE.MatchString(h) { // the host comes from the page, so only plain names go in advice
-			src += " https://" + h
-		}
-	}
-	return "default-src 'self'; script-src " + src + "; object-src 'none'; base-uri 'self'; frame-ancestors 'self'"
+		Fix: []string{"Move inline scripts into files, or allow each one with a nonce or hash, then remove 'unsafe-inline'.", "Add `base-uri 'self'` and `object-src 'none'`."}, Plain: "Your site's rule about which code can run has openings."}
 }
 
 var maxAgeRE = regexp.MustCompile(`(?i)max-age\s*=\s*"?(\d{1,12})`)
@@ -133,7 +94,7 @@ func (s *scanner) hsts() Result {
 		return unused("The site has no HTTPS yet, so this comes after that's fixed.")
 	}
 	h := s.header("Strict-Transport-Security")
-	fix := []string{"Add Strict-Transport-Security: max-age=31536000; includeSubDomains"}
+	fix := []string{"Add `Strict-Transport-Security: max-age=31536000; includeSubDomains`"}
 	if s.platform.cloudflare {
 		fix = []string{"In Cloudflare, open SSL/TLS, then Edge Certificates, and turn on HSTS with a 12-month max-age."}
 	}
@@ -158,7 +119,7 @@ func (s *scanner) nosniff() Result {
 	if strings.EqualFold(strings.TrimSpace(s.header("X-Content-Type-Options")), "nosniff") {
 		return holding("X-Content-Type-Options: nosniff")
 	}
-	return Result{State: Weak, Title: "Browsers may guess file types", Why: "An uploaded file that looks harmless could be run as a script.", Proof: "No X-Content-Type-Options header.", Where: s.place("header"), Fix: []string{s.headerStep(), "Add X-Content-Type-Options: nosniff"}, Plain: "Browsers could be tricked into running a disguised file."}
+	return Result{State: Weak, Title: "Browsers may guess file types", Why: "An uploaded file that looks harmless could be run as a script.", Proof: "No X-Content-Type-Options header.", Where: s.place("header"), Fix: []string{s.headerStep(), "Add `X-Content-Type-Options: nosniff`"}, Plain: "Browsers could be tricked into running a disguised file."}
 }
 
 var sessionName = regexp.MustCompile(`(?i)sess|sid$|auth|token|login|jwt|remember|wordpress_logged`)
@@ -232,16 +193,15 @@ func (s *scanner) framing() Result {
 	if len(s.pages) == 0 {
 		return unknown(s.blocked)
 	}
-	_, d := s.policy()
-	fa := strings.TrimSpace(d["frame-ancestors"])
-	if s.header("Content-Security-Policy") == "" {
-		fa = "" // browsers ignore frame-ancestors in a meta tag
-	}
+	header, _ := s.policies() // browsers ignore frame-ancestors in a meta tag
 	xfo := strings.ToUpper(s.header("X-Frame-Options"))
-	if (fa != "" && fa != "*" && !strings.Contains(" "+fa+" ", " https: ")) || strings.HasPrefix(xfo, "DENY") || strings.HasPrefix(xfo, "SAMEORIGIN") {
+	if slices.ContainsFunc(header, func(d rules) bool {
+		fa := d["frame-ancestors"]
+		return strings.TrimSpace(fa) != "" && !strings.Contains(fa, " * ") && !strings.Contains(fa, " https: ")
+	}) || strings.HasPrefix(xfo, "DENY") || strings.HasPrefix(xfo, "SAMEORIGIN") {
 		return holding("Framing is limited.")
 	}
-	return Result{State: Weak, Title: "Other sites can show this one inside a frame", Why: "A fake page could lay a real button under something harmless and steal the click.", Proof: "No frame-ancestors rule and no X-Frame-Options header" + s.ignored("X-Frame-Options") + ".", Where: s.place("header"), Fix: []string{s.headerStep(), "Add Content-Security-Policy: frame-ancestors 'self'. If a script policy already exists, add it to that one."}, Plain: "A fake page could trick people into clicking buttons on your site."}
+	return Result{State: Weak, Title: "Other sites can show this one inside a frame", Why: "A fake page could lay a real button under something harmless and steal the click.", Proof: "No frame-ancestors rule and no X-Frame-Options header" + s.ignored("X-Frame-Options") + ".", Where: s.place("header"), Fix: []string{s.headerStep(), "Add `Content-Security-Policy: frame-ancestors 'self'`. If a script policy already exists, add it to that one."}, Plain: "A fake page could trick people into clicking buttons on your site."}
 }
 
 var redirectParam = regexp.MustCompile(`(?i)^(url|uri|next|redirect(_?(to|uri|url))?|return(_?(to|url))?|dest(ination)?|continue|goto|target|out|link)$`)

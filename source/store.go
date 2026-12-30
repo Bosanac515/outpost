@@ -10,13 +10,17 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"outpost/scan"
 )
 
 // store keeps everything in one folder on this PC. Each file is encrypted for the
 // signed-in Windows account before it touches the disk.
-type store struct{ dir string }
+type store struct {
+	dir    string
+	opened *sync.Map // reports read since Outpost started, by file name. A saved report never changes.
+}
 
 const keepReports = 52 // a year of weekly checks
 
@@ -85,14 +89,29 @@ func (s store) reportNames(id string) []string {
 }
 
 func (s store) saveReport(id string, r *scan.Report) error {
-	if err := s.write(filepath.Join("reports", id, strconv.FormatInt(r.Finished.Unix(), 10)+".dat"), r); err != nil {
+	name := filepath.Join("reports", id, strconv.FormatInt(r.Finished.Unix(), 10)+".dat")
+	if err := s.write(name, r); err != nil {
 		return err
 	}
+	s.opened.Delete(name)
 	names := s.reportNames(id)
 	for _, old := range names[:max(0, len(names)-keepReports)] {
+		s.opened.Delete(old)
 		os.Remove(filepath.Join(s.dir, old))
 	}
 	return nil
+}
+
+func (s store) report(name string) (*scan.Report, error) {
+	if r, ok := s.opened.Load(name); ok {
+		return r.(*scan.Report), nil
+	}
+	var r scan.Report
+	if err := s.read(name, &r); err != nil {
+		return nil, err
+	}
+	s.opened.Store(name, &r)
+	return &r, nil
 }
 
 // reports returns the newest report and the one before it, either of which may be nil.
@@ -101,11 +120,11 @@ func (s store) reports(id string) (last, prev *scan.Report, err error) {
 	slices.Reverse(names)
 	for i, into := range []**scan.Report{&last, &prev} {
 		if i < len(names) {
-			var r scan.Report
-			if err := s.read(names[i], &r); err != nil {
+			r, err := s.report(names[i])
+			if err != nil {
 				return last, prev, err
 			}
-			*into = &r
+			*into = r
 		}
 	}
 	return last, prev, nil
@@ -116,15 +135,17 @@ func (s store) history(id string, n int) (out []*scan.Report) {
 	names := s.reportNames(id)
 	slices.Reverse(names)
 	for _, name := range names[:min(n, len(names))] {
-		var r scan.Report
-		if s.read(name, &r) == nil {
-			out = append(out, &r)
+		if r, err := s.report(name); err == nil {
+			out = append(out, r)
 		}
 	}
 	return out
 }
 
 func (s store) forget(id string) error {
+	for _, name := range s.reportNames(id) {
+		s.opened.Delete(name)
+	}
 	return errors.Join(os.RemoveAll(filepath.Join(s.dir, "reports", id)), removeIfThere(filepath.Join(s.dir, "letters", id+".dat")))
 }
 

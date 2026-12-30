@@ -10,7 +10,9 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 	"unicode/utf16"
+	"unicode/utf8"
 )
 
 // Hack signs: traces that attackers leave on websites they've broken into.
@@ -81,17 +83,22 @@ func unfold(text string) (hidden []string) {
 
 // readable returns bytes as text if that's what they are. PowerShell's encoded commands are UTF-16.
 func readable(b []byte) string {
-	if len(b) >= 8 && len(b)%2 == 0 && b[1] == 0 && b[3] == 0 && b[5] == 0 {
+	wide := 0
+	for i := 1; i < len(b); i += 2 {
+		if b[i] == 0 {
+			wide++
+		}
+	}
+	if len(b) >= 8 && len(b)%2 == 0 && wide > len(b)/4 { // over half the letters, because an emoji or accent has no zero byte
 		u := make([]uint16, len(b)/2)
 		for i := range u {
 			u[i] = binary.LittleEndian.Uint16(b[2*i:])
 		}
 		b = []byte(string(utf16.Decode(u)))
 	}
-	for _, c := range b {
-		if c < 32 && c != '\n' && c != '\r' && c != '\t' || c > 126 {
-			return ""
-		}
+	// Any language is text, and so is an emoji. Control characters mean it's a picture or a program.
+	if !utf8.Valid(b) || strings.ContainsFunc(string(b), func(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\r' && r != '\t' }) {
+		return ""
 	}
 	return string(b)
 }
@@ -120,7 +127,7 @@ func Trap(text string) (does []string, hidden string) {
 
 var (
 	clipboardRE = regexp.MustCompile(`(?i)clipboard\s*\.\s*write|execCommand\(\s*["']copy`)
-	runBoxRE    = regexp.MustCompile(`(?is)\bwin(?:dows)?(?:\s+(?:key|button|logo))*\s*(?:\+|&|and|then)?\s*R\b.{0,500}\b(?:ctrl|control)\s*(?:\+|&|and|then)?\s*V\b`)
+	runBoxRE    = regexp.MustCompile(`(?is)\bwin(?:dows)?(?:[\s-]+(?:key|button|logo|taste|tipk[au]|tecla|touche))*\s*(?:\+|&|and|then|und|et|i|y|e)?\s*R\b.{0,500}\b(?:ctrl|control|strg)\s*(?:\+|&|and|then|und|et|i|y|e)?\s*V\b`)
 	anyTagRE    = regexp.MustCompile(`<[^>]{0,200}>`)
 )
 
@@ -152,6 +159,12 @@ func (s *scanner) fakeCheck() Result {
 			Proof: some(found, 3) + ".", Where: "Website code", Fix: hacked, Plain: "Your site appears to be hacked and may be harming visitors."}
 	}
 	return holding("No page copies a command for visitors to run.")
+}
+
+// looksHacked reports whether any of the hack signs are there. A policy is drafted from what the
+// pages use, so on a hacked site the draft would approve the attacker's code.
+func (s *scanner) looksHacked() bool {
+	return slices.ContainsFunc([]func() Result{s.fakeCheck, s.injectedCode, s.hiddenSpam, s.safetyList, s.badCompany}, func(sign func() Result) bool { return sign().State == Gap })
 }
 
 // hacked is what to do whenever a site looks broken into.
@@ -211,6 +224,12 @@ func (s *scanner) hiddenSpam() Result {
 // blocked asks Cloudflare's malware-filtering DNS about a name. It answers 0.0.0.0 for
 // names it knows to be dangerous.
 func (l *lookup) blocked(host string) (bool, error) {
+	l.mu.Lock()
+	bad, known := l.danger[host]
+	l.mu.Unlock()
+	if known {
+		return bad, nil
+	}
 	b, code, err := l.fetch("https://security.cloudflare-dns.com/dns-query?"+url.Values{"name": {host}, "type": {"A"}}.Encode(), "application/dns-json", 64<<10)
 	if err != nil {
 		return false, err
@@ -219,7 +238,11 @@ func (l *lookup) blocked(host string) (bool, error) {
 	if code != 200 || json.Unmarshal(b, &r) != nil {
 		return false, errors.New("the safety list didn't answer")
 	}
-	return slices.Contains(r.values(typeA), "0.0.0.0"), nil
+	bad = slices.Contains(r.values(typeA), "0.0.0.0")
+	l.mu.Lock()
+	l.danger[host] = bad
+	l.mu.Unlock()
+	return bad, nil
 }
 
 func (s *scanner) safetyList() Result {

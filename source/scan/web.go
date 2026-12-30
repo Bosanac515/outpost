@@ -16,7 +16,7 @@ import (
 
 const (
 	maxRequests = 150
-	userAgent   = "Outpost/1.5 (authorized security check; +https://github.com/Bosanac515/outpost)"
+	userAgent   = "Outpost/1.6 (authorized security check; +https://github.com/Bosanac515/outpost)"
 	// marker is a name that can never exist (RFC 2606), so a site that trusts it sends nobody anywhere.
 	marker = "outpost-check.invalid"
 )

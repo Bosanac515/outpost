@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -39,7 +40,7 @@ func TestWindowsEncryption(t *testing.T) {
 			t.Error("opened a file that was changed")
 		}
 	}
-	st := store{t.TempDir()}
+	st := store{t.TempDir(), &sync.Map{}}
 	for range 2 { // the second write replaces the first
 		if err := st.write("x/y.dat", []string{"a"}); err != nil {
 			t.Fatal(err)

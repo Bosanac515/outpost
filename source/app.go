@@ -22,7 +22,7 @@ import (
 	"outpost/scan"
 )
 
-const version = "1.5.1"
+const version = "1.6.0"
 
 //go:embed advisories.json
 var builtInAdvisories []byte
@@ -69,7 +69,7 @@ type job struct {
 	notice string
 }
 
-func newApp(dir string) *app { return &app{store: store{dir}, scan: scan.Run} }
+func newApp(dir string) *app { return &app{store: store{dir, &sync.Map{}}, scan: scan.Run} }
 
 type siteView struct {
 	Site
@@ -133,19 +133,24 @@ func (a *app) view() (*view, error) {
 		}
 		v.Sites = append(v.Sites, sv)
 	}
-	if a.job != nil {
-		j := *a.job
-		j.Log, j.Done = slices.Clone(j.Log), slices.Clone(j.Done)
-		if j.ID != "" {
-			v.Job = &j
-		}
-		v.Notice = j.notice
+	if v.Job = a.running(); a.job != nil {
+		v.Notice = a.job.notice
 	}
 	if c.Weekly {
 		v.Next = nextRun(c, time.Now()).Format("Monday, January 2 at 3:04 PM")
 		v.OldCopy = !scheduledCopyIsCurrent()
 	}
 	return v, nil
+}
+
+// running copies the check that's under way, or returns nil. The caller holds the lock.
+func (a *app) running() *job {
+	if a.job == nil || a.job.ID == "" {
+		return nil
+	}
+	j := *a.job
+	j.Log, j.Done = slices.Clone(j.Log), slices.Clone(j.Done)
+	return &j
 }
 
 func nextRun(c Settings, now time.Time) time.Time {
@@ -518,6 +523,7 @@ func (a *app) forgetAll() error {
 	a.stop("")
 	a.mu.Lock()
 	defer a.mu.Unlock()
+	a.store.opened.Clear()
 	return os.RemoveAll(filepath.Join(a.store.dir, "reports"))
 }
 
@@ -541,6 +547,10 @@ func (a *app) handle(ctx context.Context, method string, args json.RawMessage) (
 	switch method {
 	case "view":
 		return a.view()
+	case "job": // asked three times a second while a check runs, so it leaves out everything else
+		a.mu.Lock()
+		defer a.mu.Unlock()
+		return a.running(), nil
 	case "saveSite":
 		return a.saveSite(in.Site)
 	case "confirm":
